@@ -1,0 +1,2400 @@
+(() => {
+  const GLOBAL_KEY = '__agyLoomUI';
+
+  if (window.__almaThoughtUI && typeof window.__almaThoughtUI.destroy === 'function') {
+    try { window.__almaThoughtUI.destroy(); } catch (_) {}
+  }
+  document.querySelectorAll('[data-alma-owned="1"]').forEach(el => el.remove());
+  ['data-alma-native-hidden','data-alma-replaced-turn','data-alma-theme','data-alma-mode','data-alma-reveal','data-alma-step-pending','data-alma-enter','data-alma-pulse'].forEach(a => {
+    document.querySelectorAll('[' + a + ']').forEach(el => el.removeAttribute(a));
+  });
+
+  if (window[GLOBAL_KEY] && typeof window[GLOBAL_KEY].destroy === 'function') {
+    try {
+      window[GLOBAL_KEY].destroy({ keepStyle: true });
+    } catch (_) {}
+  }
+
+  const NOISE_TOOLS = new Set([
+    'update_focus',
+    'update_steps',
+    'task_boundary',
+    'notify_user'
+  ]);
+
+  const MAX_VISIBLE_ICONS = 7;
+  const textDecoder = new TextDecoder('utf-8', { fatal: false });
+  const STORAGE_KEY_CONFIG = 'agyLoom:config';
+  const STORAGE_KEY_ENABLED = 'agyLoom:enabled';
+
+  const DEFAULT_CONFIG = {
+    enabled: true,
+    smoothStream: true,
+    defaultExpanded: true,
+    showSpecialBadges: true
+  };
+
+  function sanitizeConfig(raw = {}) {
+    return {
+      enabled: raw.enabled !== false,
+      smoothStream: raw.smoothStream !== false,
+      defaultExpanded: raw.defaultExpanded !== false,
+      showSpecialBadges: raw.showSpecialBadges !== false
+    };
+  }
+
+  function readInitialConfig() {
+    let base = { ...DEFAULT_CONFIG };
+    try {
+      const legacy = localStorage.getItem(STORAGE_KEY_ENABLED);
+      if (legacy === 'false') base.enabled = false;
+      const saved = localStorage.getItem(STORAGE_KEY_CONFIG);
+      if (saved) base = { ...base, ...JSON.parse(saved) };
+    } catch (_) {}
+    if (window.__agyLoomBootConfig && typeof window.__agyLoomBootConfig === 'object') {
+      base = { ...base, ...window.__agyLoomBootConfig };
+    }
+    return sanitizeConfig(base);
+  }
+
+  function persistConfigLocal(cfg) {
+    try {
+      localStorage.setItem(STORAGE_KEY_ENABLED, cfg.enabled ? 'true' : 'false');
+      localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(cfg));
+    } catch (_) {}
+  }
+
+  let loomConfig = readInitialConfig();
+  let loomEnabled = loomConfig.enabled;
+  persistConfigLocal(loomConfig);
+  document.documentElement.setAttribute('data-agyloom-mode', loomEnabled ? 'enhanced' : 'official');
+
+  const ICONS = {
+    terminal: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></svg>`,
+    read: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>`,
+    write: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+    skill: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 3v3"/><path d="M20.5 4.5h-3"/></svg>`,
+    mcp: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>`,
+    web: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>`,
+    agent: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`,
+    question: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-2.9-.4-4.2-1L4 20.5l1-4.1A8.5 8.5 0 1 1 21 12Z"/><path d="M9.7 9.5a2.4 2.4 0 0 1 4.6.8c0 1.5-2.3 1.9-2.3 3.2"/><circle cx="12" cy="16.5" r="0.6" fill="currentColor" stroke="none"/></svg>`,
+    thinking: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3a3.5 3.5 0 0 0-3.2 2.1A3.5 3.5 0 0 0 4 8.5c0 1.2.6 2.3 1.5 2.9-.3.6-.5 1.3-.5 2.1a3.5 3.5 0 0 0 2.5 3.3A3 3 0 0 0 12 19V5.5A2.5 2.5 0 0 0 9.5 3Z"/><path d="M14.5 3a3.5 3.5 0 0 1 3.2 2.1A3.5 3.5 0 0 1 20 8.5c0 1.2-.6 2.3-1.5 2.9.3.6.5 1.3.5 2.1a3.5 3.5 0 0 1-2.5 3.3A3 3 0 0 1 12 19V5.5A2.5 2.5 0 0 1 14.5 3Z"/></svg>`,
+    other: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.6 5.6a1.8 1.8 0 0 0 2.6 2.6l5.6-5.6a4 4 0 0 0 5.4-5.4l-2.1 2.1-2.6-2.6Z"/></svg>`,
+    chevron: `<svg class="agyloom-header-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
+    thinkChevron: `<svg class="agyloom-think-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
+    toolChevron: `<svg class="agyloom-tool-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
+    filter: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h10"/><path d="m17 11 3 3-3 3"/></svg>`
+  };
+
+  const VERB_MAP = {
+    Run: '执行',
+    Ran: '执行',
+    Running: '执行中',
+    Analyze: '读取',
+    Analyzed: '读取',
+    Analyzing: '读取中',
+    View: '查看',
+    Viewed: '查看',
+    Viewing: '查看中',
+    Read: '读取',
+    Reading: '读取中',
+    Edit: '编辑',
+    Edited: '编辑',
+    Editing: '编辑中',
+    Create: '创建',
+    Created: '创建',
+    Creating: '创建中',
+    Write: '写入',
+    Wrote: '写入',
+    Writing: '写入中',
+    Search: '搜索',
+    Searched: '搜索',
+    Searching: '搜索中',
+    List: '列出',
+    Listed: '列出',
+    Listing: '列出中',
+    Check: '检查',
+    Checked: '检查',
+    Checking: '检查中'
+  };
+
+  function safeParseJson(str) {
+    if (!str || typeof str !== 'string') return null;
+    try { return JSON.parse(str); } catch (_) { return null; }
+  }
+
+  function prettyJson(val) {
+    if (!val) return '';
+    if (typeof val === 'string') {
+      const parsed = safeParseJson(val.trim());
+      if (parsed !== null) return JSON.stringify(parsed, null, 2);
+      return val.trim();
+    }
+    try { return JSON.stringify(val, null, 2); } catch (_) { return String(val); }
+  }
+
+  function formatBytes(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function tsToMs(ts) {
+    if (!ts || typeof ts.seconds === 'undefined') return 0;
+    return Number(ts.seconds) * 1000 + Math.floor(Number(ts.nanos || 0) / 1e6);
+  }
+
+  function formatElapsedMs(ms) {
+    if (!Number.isFinite(ms) || ms <= 0) return '';
+    if (ms < 1000) return `${Math.round(ms)}ms`;
+    return `${(ms / 1000).toFixed(1)}s`;
+  }
+
+  function formatDurationSec(sec) {
+    const n = Number(sec);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (n < 60) return `${Math.round(n)} 秒`;
+    const m = Math.floor(n / 60);
+    const s = Math.round(n % 60);
+    return s > 0 ? `${m} 分 ${s} 秒` : `${m} 分`;
+  }
+
+  function getReactFiber(el) {
+    if (!el) return null;
+    const keys = Object.keys(el);
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i].startsWith('__reactFiber$')) return el[keys[i]];
+    }
+    return null;
+  }
+
+  function syncTheme() {
+    try {
+      const bg = getComputedStyle(document.body).backgroundColor;
+      const m = bg.match(/\d+(\.\d+)?/g);
+      if (m && m.length >= 3) {
+        const lum = 0.2126 * Number(m[0]) + 0.7152 * Number(m[1]) + 0.0722 * Number(m[2]);
+        document.documentElement.dataset.agyloomTheme = lum < 128 ? 'dark' : 'light';
+        return;
+      }
+    } catch (_) {}
+    const isDark = document.documentElement.classList.contains('dark') ||
+      window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.agyloomTheme = isDark ? 'dark' : 'light';
+  }
+
+  function formatMcpDisplay(serverName, toolName) {
+    const server = (serverName || '').trim();
+    const tool = (toolName || '').trim();
+    if (tool.includes('__')) {
+      const [sub, fn] = tool.split('__', 2);
+      const shortSub = sub.replace(/_mcp$/i, '');
+      return {
+        shortLabel: `${shortSub}:${fn}`,
+        fullLabel: server ? `${server} / ${tool}` : tool,
+        key: `mcp:${tool}`
+      };
+    }
+    let shortServer = server.replace(/_mcp$/i, '');
+    if (shortServer.length > 22 && shortServer.includes('_')) {
+      const parts = shortServer.split('_');
+      shortServer = parts.slice(-2).join('_');
+    }
+    const shortLabel = shortServer && tool ? `${shortServer}:${tool}` : (tool || shortServer || 'mcp');
+    const fullLabel = server && tool ? `${server} / ${tool}` : shortLabel;
+    return { shortLabel, fullLabel, key: `mcp:${server}:${tool}` };
+  }
+
+  function decodePayloadStrings(u8) {
+    if (!(u8 instanceof Uint8Array) || u8.length === 0) return [];
+    const slice = u8.length > 16384 ? u8.subarray(0, 16384) : u8;
+    const raw = textDecoder.decode(slice);
+    return raw.match(/[\x20-\x7e\u4e00-\u9fff\n\r\t]{3,}/g) || [];
+  }
+
+  function detectSkillFromUriOrPayload(uri, u8) {
+    if (uri) {
+      const m = uri.match(/skills\/([^/\s]+)\/SKILL\.md/i) || uri.match(/\/([^/\s]+)\/SKILL\.md/i);
+      if (m) return m[1].replace(/_/g, '-');
+    }
+    if (u8 instanceof Uint8Array && u8.length > 0) {
+      const slice = u8.length > 4096 ? u8.subarray(0, 4096) : u8;
+      const decoded = textDecoder.decode(slice);
+      const m = decoded.match(/skills\/([^/\x00-\x1f"'\s]+)\/SKILL\.md/i) ||
+        decoded.match(/\/([^/\x00-\x1f"'\s]+)\/SKILL\.md/i);
+      if (m) return m[1].replace(/_/g, '-');
+    }
+    return null;
+  }
+
+  function extractMcpOutputFromPayload(u8) {
+    const runs = decodePayloadStrings(u8);
+    const candidates = runs.filter(s => {
+      const t = s.trim();
+      if (!t || t.length < 2) return false;
+      if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(t)) return false;
+      if (/^[0-9a-f]{32}$/i.test(t)) return false;
+      if (/^call_\d+$/.test(t)) return false;
+      return true;
+    });
+    if (!candidates.length) return '';
+    const jsonLike = candidates.filter(s => s.trim().startsWith('{') || s.trim().startsWith('[') || s.includes('\n'));
+    if (jsonLike.length) return prettyJson(jsonLike[jsonLike.length - 1]);
+    return candidates[candidates.length - 1].trim();
+  }
+
+  function basenameFromUri(uri) {
+    if (!uri) return '';
+    try {
+      const decoded = decodeURIComponent(uri);
+      const clean = decoded.replace(/^file:\/\//, '');
+      const parts = clean.split('/').filter(Boolean);
+      return parts.length ? parts[parts.length - 1] : clean;
+    } catch (_) {
+      const parts = String(uri).split('/').filter(Boolean);
+      return parts.length ? parts[parts.length - 1] : String(uri);
+    }
+  }
+
+  function decodeFilePath(uri) {
+    if (!uri) return '';
+    try { return decodeURIComponent(String(uri).replace(/^file:\/\//, '')); } catch (_) { return String(uri); }
+  }
+
+  function classifyCategory(rawName) {
+    const lower = (rawName || '').toLowerCase();
+    if (lower === 'ask_question') return 'question';
+    if (/^(run_command|command_status|send_command_input|manage_task|schedule)$/.test(lower) || lower.includes('terminal') || lower.includes('shell')) return 'terminal';
+    if (/^(write_file|edit_file|replace_file_content|multi_replace_file_content|write_to_file|delete_file)$/.test(lower) || lower.includes('write') || lower.includes('edit')) return 'write';
+    if (/^(read_file|view_file|view_file_outline|view_code_item|list_dir|find_by_name|grep_search|read_terminal)$/.test(lower) || lower.includes('read') || lower.includes('list') || lower.includes('find') || lower.includes('grep')) return 'read';
+    if (/^(search_web|read_url_content|fetch|browser)/.test(lower) || lower.includes('web') || lower.includes('browser') || lower.includes('search')) return 'web';
+    if (/^(invoke_subagent|define_subagent|manage_subagents|send_message|run_workflow|swarm)$/.test(lower) || lower.includes('agent') || lower.includes('swarm')) return 'agent';
+    return 'other';
+  }
+
+  function extractStepsForResponse(respEl) {
+    const anchors = Array.from(respEl.querySelectorAll('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]'));
+    const anchor = anchors[0] || respEl.querySelector('[data-testid="thinking-collapsible-trigger"]') || null;
+    let collected = [];
+    const seenStepRefs = new Set();
+
+    const pushSteps = (arr) => {
+      for (const s of arr) {
+        if (!s || typeof s !== 'object' || seenStepRefs.has(s)) continue;
+        seenStepRefs.add(s);
+        collected.push(s);
+      }
+    };
+
+    for (const a of anchors) {
+      let fiber = getReactFiber(a);
+      for (let i = 0; i < 16 && fiber; i++) {
+        const mp = fiber.memoizedProps;
+        if (mp && typeof mp === 'object') {
+          if (Array.isArray(mp.planSteps) && mp.planSteps.length > 0) {
+            pushSteps(mp.planSteps);
+            break;
+          }
+          if (mp.segment && Array.isArray(mp.segment.steps) && mp.segment.steps.length > 0) {
+            pushSteps(mp.segment.steps);
+            break;
+          }
+        }
+        fiber = fiber.return;
+      }
+    }
+
+    // If a turn has no worked-for/tool-group collapsible (e.g. thinking-only + reply),
+    // inspect the thinking-collapsible-trigger's own React step instead of leaking latest turn's steps.
+    if (collected.length === 0) {
+      const thinkTriggers = respEl.querySelectorAll('[data-testid="thinking-collapsible-trigger"]');
+      for (const trig of thinkTriggers) {
+        let fiber = getReactFiber(trig);
+        for (let i = 0; i < 14 && fiber; i++) {
+          const mp = fiber.memoizedProps;
+          if (mp && typeof mp === 'object') {
+            if (Array.isArray(mp.planSteps) && mp.planSteps.length > 0) {
+              pushSteps(mp.planSteps);
+              break;
+            }
+            if (mp.step && typeof mp.step === 'object' && mp.step.step) {
+              pushSteps([mp.step]);
+              break;
+            }
+          }
+          fiber = fiber.return;
+        }
+      }
+    }
+
+    const allResponses = document.querySelectorAll('[data-testid="agent-response"]');
+    const isLatestResp = allResponses.length > 0 && allResponses[allResponses.length - 1] === respEl;
+
+    if (isLatestResp) {
+      let f = getReactFiber(respEl);
+      for (let i = 0; i < 20 && f; i++) {
+        const mp = f.memoizedProps;
+        if (mp && Array.isArray(mp.trajectorySteps) && mp.trajectorySteps.length > 0) {
+          const all = mp.trajectorySteps;
+          let lastUserIdx = -1;
+          for (let j = all.length - 1; j >= 0; j--) {
+            if (all[j]?.step?.case === 'userInput') {
+              lastUserIdx = j;
+              break;
+            }
+          }
+          const latestTurnSteps = all.slice(lastUserIdx + 1);
+          if (latestTurnSteps.length >= collected.length) {
+            return { steps: latestTurnSteps, anchorBtn: anchor };
+          }
+          break;
+        }
+        f = f.return;
+      }
+    }
+
+    if (collected.length > 0) {
+      return { steps: collected, anchorBtn: anchor };
+    }
+
+    return { steps: [], anchorBtn: anchor };
+  }
+
+  function buildToolItem(st, rawName, argsObj, fallbackId) {
+    const sri = st?.step?.value?.result?.stepRenderInfo;
+    if (sri?.hidden === true || NOISE_TOOLS.has(rawName)) return null;
+
+    const lower = (rawName || '').toLowerCase();
+    const status = st?.status; // 2 = running, 3 = done
+    const isRunning = status === 2;
+    const payloadBytes = st?.step?.value?.result?.payload?.value;
+
+    const startMs = tsToMs(st?.metadata?.startedAt) || tsToMs(st?.metadata?.createdAt);
+    const endMs = tsToMs(st?.metadata?.completedAt);
+    const latency = (!isRunning && startMs && endMs && endMs >= startMs) ? formatElapsedMs(endMs - startMs) : '';
+
+    // 1. MCP tool calls
+    if (lower === 'call_mcp_tool' || lower === 'read_resource' || lower === 'list_resources' || rawName.includes('__') || lower.startsWith('mcp_')) {
+      const server = argsObj?.ServerName || argsObj?.serverName || '';
+      const tool = argsObj?.ToolName || argsObj?.toolName || (lower !== 'call_mcp_tool' ? rawName : '');
+      const fmt = formatMcpDisplay(server, tool);
+      const output = extractMcpOutputFromPayload(payloadBytes);
+      const prettyArgs = (argsObj?.Arguments && argsObj.Arguments !== '{}') ? prettyJson(argsObj.Arguments) : '';
+      return {
+        type: 'tool',
+        id: fallbackId,
+        cat: 'mcp',
+        special: 'mcp',
+        specialKey: fmt.key,
+        badgeLabel: 'MCP',
+        verb: isRunning ? '调用中' : 'MCP',
+        target: fmt.shortLabel,
+        title: fmt.fullLabel,
+        latency,
+        isRunning,
+        cardMetaLeft: server ? `Server: ${server}` : 'MCP Call',
+        cardMetaRight: latency || (isRunning ? 'running' : 'ok'),
+        cardInput: prettyArgs ? `Arguments:\n${prettyArgs}` : '',
+        cardOutput: output ? `Response:\n${output}` : ''
+      };
+    }
+
+    const parts = Array.isArray(sri?.titleParts) ? sri.titleParts : [];
+    let fileUri = '';
+    let lineRange = '';
+    let fileMetaText = '';
+    let textTitle = '';
+    let diffStats = null;
+
+    for (const tp of parts) {
+      const c = tp?.part?.case;
+      const v = tp?.part?.value;
+      if (!v) continue;
+      if (c === 'file') {
+        fileUri = v.uri || '';
+        if (v.startLine && v.endLine) {
+          lineRange = v.startLine === v.endLine ? `#L${v.startLine}` : `#L${v.startLine}-${v.endLine}`;
+        }
+        const metaPieces = [];
+        if (v.totalLines) metaPieces.push(`${v.totalLines} 行`);
+        if (v.totalBytes) {
+          const sz = formatBytes(v.totalBytes);
+          if (sz) metaPieces.push(sz);
+        }
+        fileMetaText = metaPieces.join(' · ');
+      } else if (c === 'fileDiff') {
+        fileUri = fileUri || v.uri || '';
+        if (v.diffStats) {
+          diffStats = {
+            add: Number(v.diffStats.additions || 0),
+            del: Number(v.diffStats.deletions || 0)
+          };
+        }
+      } else if (c === 'text') {
+        textTitle = String(v);
+      }
+    }
+
+    // 2. Skill detection
+    if (lower === 'read_file' || lower === 'view_file') {
+      const argPath = argsObj?.Path || argsObj?.AbsolutePath || argsObj?.path || '';
+      const skillName = detectSkillFromUriOrPayload(fileUri || argPath, payloadBytes);
+      if (skillName) {
+        const fullPath = decodeFilePath(fileUri || argPath);
+        return {
+          type: 'tool',
+          id: fallbackId,
+          cat: 'skill',
+          special: 'skill',
+          specialKey: `skill:${skillName}`,
+          badgeLabel: `Skill · ${skillName}`,
+          verb: isRunning ? '加载中' : '读取',
+          target: `${skillName}/SKILL.md${lineRange}`,
+          title: fullPath || `Skill: ${skillName}`,
+          latency,
+          pillRight: fileMetaText || latency,
+          isRunning,
+          cardMetaLeft: fullPath || `Skill: ${skillName}`,
+          cardMetaRight: [fileMetaText, latency].filter(Boolean).join(' · ')
+        };
+      }
+    }
+
+    // 2.5 Interactive question formatting (ask_question)
+    if (lower === 'ask_question') {
+      const fallbackArgs = safeParseJson(st?.metadata?.toolCall?.argumentsJson);
+      const mergedArgs = (argsObj && Array.isArray(argsObj.questions) && argsObj.questions.length)
+        ? argsObj
+        : (fallbackArgs || argsObj);
+      const qs = Array.isArray(mergedArgs?.questions) ? mergedArgs.questions : [];
+      const rawTitle = qs[0]?.question || textTitle || sri?.title || '交互式确认';
+      const firstQ = String(rawTitle).trim();
+      const qTarget = firstQ.length > 56 ? `${firstQ.slice(0, 55)}…` : firstQ;
+      const lines = qs.map((q, idx) => {
+        const opts = Array.isArray(q.options) ? q.options.map(o => `  · ${o}`).join('\n') : '';
+        return `${idx + 1}. ${q.question || ''}${opts ? '\n' + opts : ''}`;
+      }).join('\n\n');
+      return {
+        type: 'tool',
+        id: fallbackId,
+        cat: 'question',
+        verb: isRunning ? '等待确认' : '已确认',
+        target: qTarget,
+        title: firstQ,
+        pillRight: latency ? { text: latency } : (qs.length > 1 ? { text: `${qs.length} 题` } : null),
+        latency,
+        isRunning,
+        cardMetaLeft: '交互确认 (ask_question)',
+        cardMetaRight: latency || (isRunning ? '等待选择' : '已回答'),
+        cardInput: lines,
+        cardOutput: ''
+      };
+    }
+
+    // 3. Built-in tools
+    const cat = classifyCategory(rawName);
+    const prefix = sri?.titlePrefix ? String(sri.titlePrefix).trim() : '';
+    let verb = VERB_MAP[prefix] || prefix;
+    if (!verb) {
+      if (cat === 'terminal') verb = isRunning ? '执行中' : '执行';
+      else if (cat === 'write') verb = lower.includes('write') ? '创建' : '编辑';
+      else if (cat === 'read') verb = '读取';
+      else if (cat === 'web') verb = '搜索';
+      else if (cat === 'agent') verb = '子代理';
+      else verb = rawName;
+    }
+
+    let target = '';
+    if (fileUri) target = basenameFromUri(fileUri) + lineRange;
+    else if (textTitle) target = textTitle;
+    else if (sri?.title) target = String(sri.title);
+    else if (argsObj?.CommandLine) target = String(argsObj.CommandLine).slice(0, 70);
+    else if (argsObj?.Path) target = basenameFromUri(argsObj.Path);
+    else if (argsObj?.query) target = String(argsObj.query).slice(0, 60);
+    else target = rawName;
+
+    let cardMetaLeft = '';
+    let cardMetaRight = latency;
+    let cardPill = null;
+    let cardInput = '';
+    let cardOutput = '';
+
+    const blocks = Array.isArray(sri?.contentBlocks) ? sri.contentBlocks : [];
+    for (const b of blocks) {
+      if (b?.block?.case === 'terminal' && b.block.value) {
+        const tv = b.block.value;
+        if (tv.cwd) cardMetaLeft = tv.cwd;
+        if (tv.command) cardInput = `$ ${tv.command}`;
+        if (tv.output) cardOutput = String(tv.output).trim();
+        if (typeof tv.exitCode === 'number' && !isRunning) {
+          cardPill = {
+            text: `exit ${tv.exitCode}`,
+            tone: tv.exitCode === 0 ? 'ok' : 'err'
+          };
+        }
+      }
+    }
+    if (!cardInput && argsObj?.CommandLine) {
+      cardInput = `$ ${argsObj.CommandLine}`;
+    }
+
+    // File path details card for read/edit/write
+    const fullPath = decodeFilePath(fileUri || argsObj?.Path || argsObj?.AbsolutePath || '');
+    if (!cardInput && fullPath) {
+      cardMetaLeft = `${rawName} · ${latency || 'done'}`;
+      cardInput = fullPath + (lineRange ? ` (${lineRange})` : '');
+      if (fileMetaText) cardMetaRight = fileMetaText;
+    }
+
+    const pillRight = cardPill || (latency ? { text: latency } : (fileMetaText ? { text: fileMetaText } : null));
+
+    return {
+      type: 'tool',
+      id: fallbackId,
+      cat,
+      verb,
+      target,
+      title: fullPath || target,
+      diffStats,
+      pillRight,
+      latency,
+      isRunning,
+      cardMetaLeft: cardMetaLeft || rawName,
+      cardMetaRight: [cardMetaRight, cardPill?.text].filter(Boolean).join(' · '),
+      cardInput,
+      cardOutput
+    };
+  }
+
+  function parseStepsToModel(steps, anchorBtn, isTurnRunning) {
+    const execById = new Map();
+    for (const st of steps) {
+      const mt = st?.metadata?.toolCall;
+      if (mt && mt.id) execById.set(mt.id, st);
+    }
+
+    const phases = [];
+    const stackItems = [];
+    const specialsMap = new Map();
+    const seenToolIds = new Set();
+    let toolCount = 0;
+    let totalThinkSec = 0;
+
+    function pushChildTool(phase, item) {
+      if (!item) return;
+      toolCount++;
+      phase.children.push(item);
+      stackItems.push({ kind: 'tool', cat: item.cat, label: item.title || item.target });
+      if (item.special) recordSpecial(specialsMap, item);
+    }
+
+    for (let i = 0; i < steps.length; i++) {
+      const st = steps[i];
+      if (!st || typeof st !== 'object') continue;
+
+      const stepCase = st.step?.case;
+      const metaTool = st.metadata?.toolCall;
+
+      if (stepCase === 'plannerResponse' && st.step?.value) {
+        const v = st.step.value;
+        const durSec = v.thinkingDuration?.seconds ? Number(v.thinkingDuration.seconds) : 0;
+        if (durSec > 0) totalThinkSec += durSec;
+
+        const thinkText = (v.thinking || '').trim();
+        const thinkStartMs = tsToMs(st?.metadata?.startedAt) || tsToMs(st?.metadata?.createdAt);
+        const thinkEndMs = tsToMs(st?.metadata?.completedAt);
+        const fallbackSec = (!durSec && thinkStartMs && thinkEndMs > thinkStartMs)
+          ? Math.round((thinkEndMs - thinkStartMs) / 1000)
+          : 0;
+
+        const phaseId = v.messageId || st.metadata?.modelApiContentId || `phase_${i}`;
+        if (thinkText && !phaseStartTimes.has(phaseId)) {
+          phaseStartTimes.set(phaseId, thinkStartMs || Date.now());
+        }
+        const phase = {
+          id: phaseId,
+          hasThinking: Boolean(thinkText),
+          thinkingText: thinkText ? v.thinking : '',
+          durSec: durSec || fallbackSec,
+          startedAtMs: thinkStartMs || phaseStartTimes.get(phaseId) || 0,
+          isStreaming: Boolean(isTurnRunning && st.status === 2),
+          children: []
+        };
+
+        if (thinkText) {
+          stackItems.push({ kind: 'thinking', cat: 'thinking', label: '思考' });
+        }
+
+        if (Array.isArray(v.toolCalls)) {
+          for (const tc of v.toolCalls) {
+            if (!tc || !tc.name || NOISE_TOOLS.has(tc.name)) continue;
+            const id = tc.id || `tc_${i}_${toolCount}`;
+            if (seenToolIds.has(id)) continue;
+            seenToolIds.add(id);
+
+            const execStep = tc.id ? execById.get(tc.id) : null;
+            if (execStep) {
+              const argsObj = execStep.step?.value?.args && Object.keys(execStep.step.value.args).length
+                ? execStep.step.value.args
+                : (safeParseJson(execStep.metadata?.toolCall?.argumentsJson) || safeParseJson(tc.argumentsJson));
+              pushChildTool(phase, buildToolItem(execStep, execStep.metadata?.toolCall?.name || tc.name, argsObj, id));
+            } else {
+              const argsObj = safeParseJson(tc.argumentsJson);
+              pushChildTool(phase, buildToolItem({ status: 2, step: { value: { args: argsObj } } }, tc.name, argsObj, id));
+            }
+          }
+        }
+
+        if (phase.hasThinking || phase.children.length > 0) {
+          phases.push(phase);
+        }
+        continue;
+      }
+
+      // Orphan execution step (not claimed by a preceding plannerResponse.toolCalls)
+      if (metaTool && metaTool.name) {
+        const id = metaTool.id || `exec_${i}`;
+        if (seenToolIds.has(id)) continue;
+        seenToolIds.add(id);
+
+        const argsObj = st.step?.value?.args && Object.keys(st.step.value.args).length
+          ? st.step.value.args
+          : safeParseJson(metaTool.argumentsJson);
+        const item = buildToolItem(st, metaTool.name, argsObj, id);
+        if (!item) continue;
+
+        let lastPhase = phases[phases.length - 1];
+        if (!lastPhase || lastPhase.hasThinking) {
+          lastPhase = { id: `phase_exec_${i}`, hasThinking: false, thinkingText: '', durSec: 0, isStreaming: false, children: [] };
+          phases.push(lastPhase);
+        }
+        pushChildTool(lastPhase, item);
+      }
+    }
+
+    const specials = Array.from(specialsMap.values()).sort((a, b) => {
+      if (a.kind === b.kind) return 0;
+      return a.kind === 'skill' ? -1 : 1;
+    });
+
+    let duration = '';
+    if (anchorBtn) {
+      const raw = (anchorBtn.textContent || '').trim();
+      const m = raw.match(/(\d+\s*(?:h|m|s|小时|分|分钟|秒)(?:\s*\d+\s*(?:m|s|分|秒))?)/i);
+      if (m) {
+        duration = m[1].replace(/\s*s\b/i, ' 秒').replace(/\s*m\b/i, ' 分');
+      }
+    }
+    if (!duration && totalThinkSec > 0) {
+      duration = formatDurationSec(totalThinkSec);
+    }
+
+    const executionId = steps.find(s => s?.metadata?.executionId)?.metadata?.executionId || null;
+
+    return { phases, stackItems, specials, toolCount, totalThinkSec, duration, executionId };
+  }
+
+  function recordSpecial(specialsMap, item) {
+    if (!specialsMap.has(item.specialKey)) {
+      specialsMap.set(item.specialKey, {
+        kind: item.special,
+        key: item.specialKey,
+        shortLabel: item.special === 'skill' ? item.badgeLabel.replace(/^Skill · /, '') : item.target,
+        fullLabel: item.title || item.target,
+        count: 1
+      });
+    } else {
+      specialsMap.get(item.specialKey).count++;
+    }
+  }
+
+  function setFormattedInlineText(el, text) {
+    el.textContent = '';
+    const tokens = String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    for (const tok of tokens) {
+      if (!tok) continue;
+      if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
+        const strong = document.createElement('strong');
+        strong.textContent = tok.slice(2, -2);
+        el.appendChild(strong);
+      } else if (tok.startsWith('`') && tok.endsWith('`') && tok.length > 2) {
+        const code = document.createElement('code');
+        code.textContent = tok.slice(1, -1);
+        el.appendChild(code);
+      } else {
+        el.appendChild(document.createTextNode(tok));
+      }
+    }
+  }
+
+  // Rich markdown renderer for thinking prose (headings, bullet/numbered lists, bold, inline code)
+  function renderThinkingProse(proseEl, text) {
+    proseEl.textContent = '';
+    const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+    let listEl = null;
+    let listTag = '';
+    let paraLines = [];
+
+    const flushPara = () => {
+      if (!paraLines.length) return;
+      const joined = paraLines.join(' ').trim();
+      paraLines = [];
+      if (!joined) return;
+      if (/^\*\*[^*\n]+\*\*$/.test(joined) || /^#{1,4}\s+/.test(joined)) {
+        const h = document.createElement('div');
+        h.className = 'agyloom-think-heading';
+        h.textContent = joined.replace(/^\*\*|\*\*$/g, '').replace(/^#{1,4}\s+/, '');
+        proseEl.appendChild(h);
+      } else {
+        const p = document.createElement('p');
+        p.className = 'agyloom-think-p';
+        setFormattedInlineText(p, joined);
+        proseEl.appendChild(p);
+      }
+    };
+
+    const flushList = () => {
+      if (listEl) {
+        proseEl.appendChild(listEl);
+        listEl = null;
+        listTag = '';
+      }
+    };
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        flushPara();
+        flushList();
+        continue;
+      }
+
+      const ulMatch = trimmed.match(/^[-*]\s+(.+)$/);
+      const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+
+      if (ulMatch || olMatch) {
+        flushPara();
+        const tag = ulMatch ? 'ul' : 'ol';
+        if (!listEl || listTag !== tag) {
+          flushList();
+          listEl = document.createElement(tag);
+          listEl.className = 'agyloom-think-list';
+          listTag = tag;
+        }
+        const li = document.createElement('li');
+        li.className = 'agyloom-think-li';
+        setFormattedInlineText(li, (ulMatch || olMatch)[1]);
+        listEl.appendChild(li);
+        continue;
+      }
+
+      flushList();
+      if (/^\*\*[^*\n]+\*\*$/.test(trimmed) || /^#{1,4}\s+/.test(trimmed)) {
+        flushPara();
+        const h = document.createElement('div');
+        h.className = 'agyloom-think-heading';
+        h.textContent = trimmed.replace(/^\*\*|\*\*$/g, '').replace(/^#{1,4}\s+/, '');
+        proseEl.appendChild(h);
+      } else {
+        paraLines.push(trimmed);
+      }
+    }
+
+    flushPara();
+    flushList();
+
+    const isLong = String(text || '').length > 500;
+    const wrap = proseEl.parentElement?.classList?.contains('agyloom-think-prose-wrap')
+      ? proseEl.parentElement
+      : null;
+
+    if (isLong) {
+      proseEl.setAttribute('data-scrollable', '1');
+      if (wrap) wrap.setAttribute('data-scrollable', '1');
+      if (proseEl.dataset.userScrolled !== '1' && isActivelyStreaming()) {
+        proseEl.dataset.programmaticScroll = '1';
+        proseEl.scrollTop = Math.max(0, proseEl.scrollHeight - proseEl.clientHeight);
+        proseEl.dataset.programmaticScroll = '0';
+      }
+      if (wrap) {
+        const atBottom = (proseEl.scrollHeight - proseEl.clientHeight - proseEl.scrollTop) < 12;
+        wrap.setAttribute('data-at-bottom', atBottom ? '1' : '0');
+      }
+    } else {
+      proseEl.removeAttribute('data-scrollable');
+      if (wrap) {
+        wrap.removeAttribute('data-scrollable');
+        wrap.removeAttribute('data-at-bottom');
+      }
+    }
+  }
+
+  // =========================================================================
+  // Turn State & Custom AgyLoom Chain Renderer
+  // =========================================================================
+  const turnStates = new WeakMap();
+  const persistentTurnStore = window.__agyLoomTurnStore || (window.__agyLoomTurnStore = new Map());
+  const customThinkQueue = [];
+  const customStepQueue = [];
+  const queuedCustomSteps = new WeakSet();
+  const phaseStartTimes = new Map();
+  let lastCustomStepRevealTs = 0;
+
+  function extractLatestThinkTopic(text) {
+    if (!text) return '';
+    const lines = String(text).split(/\r?\n/);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const t = lines[i].trim();
+      if (!t) continue;
+      let m = t.match(/^\*\*([^*\n]{2,40})\*\*$/);
+      if (!m) m = t.match(/^#{1,4}\s+(.{2,40})$/);
+      if (m && m[1]) {
+        const clean = m[1].trim();
+        return clean.length > 24 ? `${clean.slice(0, 23)}…` : clean;
+      }
+    }
+    return '';
+  }
+
+  function getTurnState(respEl, executionId, defaultExpanded) {
+    let persistent = executionId ? persistentTurnStore.get(executionId) : null;
+    if (!persistent && executionId) {
+      persistent = {
+        expanded: Boolean(defaultExpanded),
+        toolsOnly: false,
+        expandedCards: new Set(),
+        collapsedThinks: new Set()
+      };
+      persistentTurnStore.set(executionId, persistent);
+    }
+
+    let ts = turnStates.get(respEl);
+    if (!ts) {
+      ts = {
+        expanded: persistent ? persistent.expanded : Boolean(defaultExpanded),
+        toolsOnly: persistent ? persistent.toolsOnly : false,
+        expandedCards: persistent ? persistent.expandedCards : new Set(),
+        collapsedThinks: persistent ? persistent.collapsedThinks : new Set(),
+        executionId,
+        thinkStreams: new Map(),
+        headerSig: '',
+        bodyEls: new Map()
+      };
+      turnStates.set(respEl, ts);
+    } else if (executionId && !ts.executionId) {
+      ts.executionId = executionId;
+      if (persistent) {
+        ts.expanded = persistent.expanded;
+        ts.toolsOnly = persistent.toolsOnly;
+        ts.expandedCards = persistent.expandedCards;
+        ts.collapsedThinks = persistent.collapsedThinks;
+      } else {
+        persistentTurnStore.set(executionId, {
+          expanded: ts.expanded,
+          toolsOnly: ts.toolsOnly,
+          expandedCards: ts.expandedCards,
+          collapsedThinks: ts.collapsedThinks
+        });
+      }
+    }
+    return ts;
+  }
+
+  function persistTurnExpanded(ts, val) {
+    ts.expanded = val;
+    if (ts.executionId) {
+      const p = persistentTurnStore.get(ts.executionId);
+      if (p) p.expanded = val;
+    }
+  }
+
+  function persistTurnToolsOnly(ts, val) {
+    ts.toolsOnly = val;
+    if (ts.executionId) {
+      const p = persistentTurnStore.get(ts.executionId);
+      if (p) p.toolsOnly = val;
+    }
+  }
+
+  function isMarkdownInsideThinkingOrTools(md, scopeRoot) {
+    if (md.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]')) {
+      return true;
+    }
+    let cur = md.parentElement;
+    while (cur && cur !== scopeRoot && (!scopeRoot || scopeRoot.contains(cur))) {
+      if (cur.classList?.contains('relative') && cur.querySelector('[data-testid="thinking-collapsible-trigger"]')) {
+        return true;
+      }
+      if (cur.hasAttribute?.('data-step-index')) break;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function containsFinalReply(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.querySelector('[data-testid="planner-response-text"]')) return true;
+    const mds = el.querySelectorAll('[data-markdown-root]');
+    for (const md of mds) {
+      if (!isMarkdownInsideThinkingOrTools(md, el)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function containsInteractivePrompt(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const interactive = el.querySelectorAll(
+      'input, textarea, select, fieldset, iframe, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"], [data-testid*="approval"], [data-testid*="confirm"], [data-testid*="artifact"], [data-testid*="mcp-app"], form'
+    );
+    for (const node of interactive) {
+      if (!node.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function markNativeHidden(respEl) {
+    const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
+    if (!stepList) return;
+    for (const child of stepList.children) {
+      if (child.hasAttribute('data-agyloom-owned')) continue;
+      const hasCollapsible = Boolean(
+        child.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"]')
+      );
+      const keepVisible = containsFinalReply(child) || containsInteractivePrompt(child);
+
+      if (keepVisible) {
+        if (child.hasAttribute('data-agyloom-native-hidden')) {
+          child.removeAttribute('data-agyloom-native-hidden');
+        }
+        const subTriggers = child.querySelectorAll(
+          '[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"]'
+        );
+        for (const sub of subTriggers) {
+          const rel = sub.getAttribute('data-testid') === 'thinking-collapsible-trigger' ? sub.closest('.relative') : null;
+          const hideTarget = (rel && child.contains(rel) && !containsFinalReply(rel) && !containsInteractivePrompt(rel)) ? rel : sub;
+          if (hideTarget && !containsFinalReply(hideTarget) && !containsInteractivePrompt(hideTarget)) {
+            hideTarget.setAttribute('data-agyloom-native-hidden', '1');
+          }
+        }
+      } else if (hasCollapsible || child.hasAttribute('data-step-index')) {
+        child.setAttribute('data-agyloom-native-hidden', '1');
+      } else if (child.hasAttribute('data-agyloom-native-hidden')) {
+        child.removeAttribute('data-agyloom-native-hidden');
+      }
+    }
+  }
+
+  function renderToolItemNode(item, ts, shouldAnimateNew, parentEl) {
+    let itemEl = ts.bodyEls.get(item.id);
+    if (!itemEl) {
+      itemEl = document.createElement('div');
+      itemEl.className = 'agyloom-tool-item';
+      itemEl.setAttribute('data-agyloom-owned', '1');
+      ts.bodyEls.set(item.id, itemEl);
+      parentEl.appendChild(itemEl);
+
+      if (shouldAnimateNew && !queuedCustomSteps.has(itemEl)) {
+        queuedCustomSteps.add(itemEl);
+        const now = performance.now();
+        if (customStepQueue.length > 0 || (now - lastCustomStepRevealTs < 135)) {
+          itemEl.setAttribute('data-agyloom-step-pending', '1');
+          customStepQueue.push(itemEl);
+          ensureStreamTicker();
+        } else {
+          lastCustomStepRevealTs = now;
+          itemEl.setAttribute('data-agyloom-enter', '1');
+          setTimeout(() => itemEl.removeAttribute('data-agyloom-enter'), 260);
+        }
+      }
+    }
+
+    const hasCard = Boolean(item.cardInput || item.cardOutput);
+    const pillSig = item.pillRight ? `${item.pillRight.text}:${item.pillRight.tone || ''}` : '';
+    const sig = `${item.cat}|${item.special || ''}|${item.verb}|${item.target}|${item.isRunning ? 1 : 0}|${item.diffStats ? `${item.diffStats.add}/${item.diffStats.del}` : ''}|${pillSig}|${hasCard ? item.cardInput.length + ':' + item.cardOutput.length : ''}`;
+
+    if (item.special) {
+      itemEl.setAttribute('data-special', item.special);
+      itemEl.setAttribute('data-special-key', item.specialKey);
+    } else {
+      itemEl.removeAttribute('data-special');
+      itemEl.removeAttribute('data-special-key');
+    }
+    if (hasCard) itemEl.setAttribute('data-expandable', '1');
+    else itemEl.removeAttribute('data-expandable');
+
+    if (ts.expandedCards.has(item.id)) itemEl.setAttribute('data-card-open', '1');
+    else itemEl.removeAttribute('data-card-open');
+
+    if (itemEl.dataset.agyloomToolSig !== sig) {
+      itemEl.dataset.agyloomToolSig = sig;
+      itemEl.textContent = '';
+
+      const rowBtn = document.createElement('button');
+      rowBtn.type = 'button';
+      rowBtn.className = 'agyloom-tool-row';
+      rowBtn.title = item.title || item.target;
+
+      const iconBox = document.createElement('span');
+      iconBox.className = 'agyloom-tool-icon';
+      iconBox.innerHTML = ICONS[item.cat] || ICONS.other;
+      rowBtn.appendChild(iconBox);
+
+      if (item.isRunning) {
+        const dot = document.createElement('span');
+        dot.className = 'agyloom-tool-status-dot';
+        rowBtn.appendChild(dot);
+      }
+
+      if (item.badgeLabel) {
+        const badge = document.createElement('span');
+        badge.className = 'agyloom-tool-badge';
+        badge.setAttribute('data-kind', item.special);
+        badge.textContent = item.badgeLabel;
+        rowBtn.appendChild(badge);
+      }
+
+      if (item.isRunning) itemEl.setAttribute('data-running', '1');
+      else itemEl.removeAttribute('data-running');
+
+      if (!(item.special === 'mcp' && !item.isRunning)) {
+        const verbEl = document.createElement('span');
+        verbEl.className = item.isRunning ? 'agyloom-tool-verb agyloom-shimmer-text' : 'agyloom-tool-verb';
+        verbEl.textContent = item.verb;
+        rowBtn.appendChild(verbEl);
+      }
+
+      const targetEl = document.createElement('span');
+      targetEl.className = item.isRunning ? 'agyloom-tool-target agyloom-shimmer-text' : 'agyloom-tool-target';
+      targetEl.textContent = item.target;
+      rowBtn.appendChild(targetEl);
+
+      const rightWrap = document.createElement('span');
+      rightWrap.className = 'agyloom-tool-meta-right';
+
+      if (item.diffStats && (item.diffStats.add > 0 || item.diffStats.del > 0)) {
+        const diffEl = document.createElement('span');
+        diffEl.className = 'agyloom-tool-diff';
+        if (item.diffStats.add > 0) {
+          const a = document.createElement('span');
+          a.className = 'agyloom-diff-add';
+          a.textContent = `+${item.diffStats.add}`;
+          diffEl.appendChild(a);
+        }
+        if (item.diffStats.del > 0) {
+          const d = document.createElement('span');
+          d.className = 'agyloom-diff-del';
+          d.textContent = `-${item.diffStats.del}`;
+          diffEl.appendChild(d);
+        }
+        rightWrap.appendChild(diffEl);
+      }
+
+      if (item.pillRight?.text) {
+        const pill = document.createElement('span');
+        pill.className = 'agyloom-tool-pill';
+        if (item.pillRight.tone) pill.setAttribute('data-tone', item.pillRight.tone);
+        pill.textContent = item.pillRight.text;
+        rightWrap.appendChild(pill);
+      }
+
+      if (hasCard) {
+        rightWrap.insertAdjacentHTML('beforeend', ICONS.toolChevron);
+        rowBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (ts.expandedCards.has(item.id)) {
+            ts.expandedCards.delete(item.id);
+            itemEl.removeAttribute('data-card-open');
+          } else {
+            ts.expandedCards.add(item.id);
+            itemEl.setAttribute('data-card-open', '1');
+          }
+        });
+      }
+
+      if (rightWrap.childNodes.length > 0) rowBtn.appendChild(rightWrap);
+      itemEl.appendChild(rowBtn);
+
+      if (hasCard) {
+        const card = document.createElement('div');
+        card.className = 'agyloom-tool-card';
+
+        if (item.cardMetaLeft || item.cardMetaRight) {
+          const metaBar = document.createElement('div');
+          metaBar.className = 'agyloom-card-meta-bar';
+          const leftSpan = document.createElement('span');
+          leftSpan.textContent = item.cardMetaLeft || '';
+          const rightSpan = document.createElement('span');
+          rightSpan.textContent = item.cardMetaRight || '';
+          metaBar.appendChild(leftSpan);
+          metaBar.appendChild(rightSpan);
+          card.appendChild(metaBar);
+        }
+
+        const cardBody = document.createElement('div');
+        cardBody.className = 'agyloom-card-body';
+        if (item.cardInput) {
+          const preIn = document.createElement('pre');
+          preIn.className = 'agyloom-card-section';
+          preIn.textContent = item.cardInput;
+          cardBody.appendChild(preIn);
+        }
+        if (item.cardOutput) {
+          const preOut = document.createElement('pre');
+          preOut.className = 'agyloom-card-section';
+          preOut.textContent = item.cardOutput;
+          cardBody.appendChild(preOut);
+        }
+        card.appendChild(cardBody);
+        itemEl.appendChild(card);
+      }
+    }
+
+    if (itemEl.parentElement !== parentEl) parentEl.appendChild(itemEl);
+  }
+
+  function renderTurnChain(respEl, model, isLatestTurn, isStreamingNow) {
+    const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
+    if (!stepList) return;
+
+    if (model.phases.length === 0) {
+      const hasNativeChain = Boolean(respEl.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]'));
+      if (!hasNativeChain) {
+        respEl.removeAttribute('data-agyloom-replaced-turn');
+        const old = respEl.querySelector(':scope > .agyloom-chain-root[data-agyloom-owned="1"]');
+        if (old) old.remove();
+      }
+      return;
+    }
+
+    respEl.setAttribute('data-agyloom-replaced-turn', '1');
+    markNativeHidden(respEl);
+
+    const ts = getTurnState(respEl, model.executionId, loomConfig.defaultExpanded ? isLatestTurn : false);
+    let root = respEl.querySelector(':scope > .agyloom-chain-root[data-agyloom-owned="1"]');
+    let headerWrap;
+    let headerRow;
+    let taskBanner;
+    let bodyEl;
+
+    if (!root) {
+      root = document.createElement('div');
+      root.className = 'agyloom-chain-root';
+      root.setAttribute('data-agyloom-owned', '1');
+
+      headerWrap = document.createElement('div');
+      headerWrap.className = 'agyloom-header-wrap';
+      headerWrap.setAttribute('data-agyloom-owned', '1');
+
+      headerRow = document.createElement('div');
+      headerRow.className = 'agyloom-header-row';
+      headerRow.setAttribute('data-agyloom-owned', '1');
+
+      taskBanner = document.createElement('button');
+      taskBanner.type = 'button';
+      taskBanner.className = 'agyloom-task-banner';
+      taskBanner.setAttribute('data-agyloom-owned', '1');
+
+      const taskDot = document.createElement('span');
+      taskDot.className = 'agyloom-task-dot';
+      const taskText = document.createElement('span');
+      taskText.className = 'agyloom-task-banner-text';
+      taskBanner.appendChild(taskDot);
+      taskBanner.appendChild(taskText);
+      taskBanner.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        persistTurnExpanded(ts, !ts.expanded);
+        root.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
+      });
+
+      headerWrap.appendChild(headerRow);
+      headerWrap.appendChild(taskBanner);
+
+      bodyEl = document.createElement('div');
+      bodyEl.className = 'agyloom-chain-body';
+      bodyEl.setAttribute('data-agyloom-owned', '1');
+
+      root.appendChild(headerWrap);
+      root.appendChild(bodyEl);
+      respEl.insertBefore(root, stepList);
+    } else {
+      headerWrap = root.querySelector(':scope > .agyloom-header-wrap');
+      headerRow = headerWrap ? headerWrap.querySelector(':scope > .agyloom-header-row') : root.querySelector(':scope > .agyloom-header-row');
+      taskBanner = headerWrap ? headerWrap.querySelector(':scope > .agyloom-task-banner') : null;
+      bodyEl = root.querySelector(':scope > .agyloom-chain-body');
+    }
+
+    root.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
+    if (ts.toolsOnly) root.setAttribute('data-tools-only', '1');
+    else root.removeAttribute('data-tools-only');
+
+    const isTurnRunning = Boolean(isLatestTurn && isStreamingNow);
+
+    // 1. Header Row + Task Status Row
+    const visibleItems = model.stackItems.length > MAX_VISIBLE_ICONS
+      ? model.stackItems.slice(-MAX_VISIBLE_ICONS)
+      : model.stackItems;
+    const overflowCount = Math.max(0, model.stackItems.length - visibleItems.length);
+    const specialsSig = loomConfig.showSpecialBadges
+      ? model.specials.map(s => `${s.key}:${s.count}`).join(',')
+      : 'hidden';
+    const thinkCount = model.phases.filter(p => p.hasThinking).length;
+    const headerSig = `${isTurnRunning ? 1 : 0}|${model.toolCount}|${thinkCount}|${overflowCount}|${visibleItems.map(i => i.cat).join(',')}|${model.duration}|${specialsSig}`;
+
+    const existingFilter = headerRow.querySelector('.agyloom-filter-btn');
+    if (existingFilter) {
+      existingFilter.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
+    }
+
+    if (taskBanner) {
+      taskBanner.setAttribute('data-running', isTurnRunning ? '1' : '0');
+      const taskText = taskBanner.querySelector('.agyloom-task-banner-text');
+      if (taskText) {
+        const bannerLabel = isTurnRunning
+          ? '正在执行你的任务'
+          : (model.toolCount > 0
+            ? `已完成 · 用了 ${model.toolCount} 个工具`
+            : (model.duration ? `已思考 · ${model.duration}` : '已完成思考'));
+        if (taskText.textContent !== bannerLabel) taskText.textContent = bannerLabel;
+        if (isTurnRunning) taskText.classList.add('agyloom-shimmer-text');
+        else taskText.classList.remove('agyloom-shimmer-text');
+      }
+    }
+
+    if (ts.headerSig !== headerSig) {
+      ts.headerSig = headerSig;
+      headerRow.textContent = '';
+
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'agyloom-header-trigger';
+      trigger.setAttribute('data-agyloom-owned', '1');
+      trigger.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        persistTurnExpanded(ts, !ts.expanded);
+        root.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
+      });
+
+      const stackEl = document.createElement('span');
+      stackEl.className = 'agyloom-icon-stack';
+      if (model.toolCount === 0) {
+        const chip = document.createElement('span');
+        chip.className = 'agyloom-stack-chip';
+        chip.innerHTML = ICONS.thinking;
+        stackEl.appendChild(chip);
+      } else {
+        if (overflowCount > 0) {
+          const ov = document.createElement('span');
+          ov.className = 'agyloom-stack-overflow';
+          ov.textContent = `+${overflowCount}`;
+          stackEl.appendChild(ov);
+        }
+        visibleItems.forEach((item, idx) => {
+          const chip = document.createElement('span');
+          chip.className = 'agyloom-stack-chip';
+          chip.setAttribute('data-agyloom-cat', item.cat);
+          chip.style.zIndex = String(idx + 2);
+          chip.title = item.label;
+          chip.innerHTML = ICONS[item.cat] || ICONS.other;
+          stackEl.appendChild(chip);
+        });
+      }
+
+      const textWrap = document.createElement('span');
+      textWrap.className = 'agyloom-header-text';
+      const titleEl = document.createElement('span');
+      titleEl.className = isTurnRunning ? 'agyloom-header-title agyloom-shimmer-text' : 'agyloom-header-title';
+      titleEl.textContent = model.toolCount > 0 ? `用了 ${model.toolCount} 个工具` : (isTurnRunning ? '思考中' : '已思考');
+      textWrap.appendChild(titleEl);
+      if (model.duration) {
+        const metaEl = document.createElement('span');
+        metaEl.className = 'agyloom-header-meta';
+        metaEl.textContent = model.duration;
+        textWrap.appendChild(metaEl);
+      }
+
+      trigger.appendChild(stackEl);
+      trigger.appendChild(textWrap);
+      trigger.insertAdjacentHTML('beforeend', ICONS.chevron);
+      headerRow.appendChild(trigger);
+
+      if (model.toolCount > 0) {
+        const filterBtn = document.createElement('button');
+        filterBtn.type = 'button';
+        filterBtn.className = 'agyloom-filter-btn';
+        filterBtn.setAttribute('data-agyloom-owned', '1');
+        filterBtn.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
+        filterBtn.title = ts.toolsOnly
+          ? '当前仅显示工具调用（点击恢复显示思考过程）'
+          : '点击仅看工具调用（隐藏思考文字）';
+        filterBtn.innerHTML = ICONS.filter;
+        filterBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          persistTurnToolsOnly(ts, !ts.toolsOnly);
+          if (ts.toolsOnly && !ts.expanded) {
+            persistTurnExpanded(ts, true);
+            root.setAttribute('data-expanded', 'true');
+          }
+          if (ts.toolsOnly) root.setAttribute('data-tools-only', '1');
+          else root.removeAttribute('data-tools-only');
+          filterBtn.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
+        });
+        headerRow.appendChild(filterBtn);
+      }
+
+      if (loomConfig.showSpecialBadges && model.specials.length > 0) {
+        const strip = document.createElement('span');
+        strip.className = 'agyloom-special-strip';
+        strip.setAttribute('data-agyloom-owned', '1');
+
+        for (const sp of model.specials) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'agyloom-special-chip';
+          chip.setAttribute('data-agyloom-owned', '1');
+          chip.setAttribute('data-kind', sp.kind);
+          const prefix = sp.kind === 'skill' ? 'Skill' : 'MCP';
+          chip.title = sp.count > 1
+            ? `${prefix}: ${sp.fullLabel} (×${sp.count}) — 点击定位`
+            : `${prefix}: ${sp.fullLabel} — 点击定位`;
+          chip.setAttribute('aria-label', chip.title);
+          chip.innerHTML = sp.kind === 'skill' ? ICONS.skill : ICONS.mcp;
+
+          chip.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!ts.expanded) {
+              persistTurnExpanded(ts, true);
+              root.setAttribute('data-expanded', 'true');
+            }
+            const targets = bodyEl.querySelectorAll(`.agyloom-tool-item[data-special-key="${CSS.escape(sp.key)}"]`);
+            if (targets.length) {
+              targets[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+              for (const el of targets) {
+                el.removeAttribute('data-agyloom-pulse');
+                void el.offsetWidth;
+                el.setAttribute('data-agyloom-pulse', '1');
+                setTimeout(() => el.removeAttribute('data-agyloom-pulse'), 1150);
+              }
+            }
+          });
+          strip.appendChild(chip);
+        }
+        headerRow.appendChild(strip);
+      }
+    }
+
+    // 2. Reconcile Parent-Child Phase Tree
+    const shouldAnimateNew = (performance.now() - mountedAt > 400) && isLatestTurn && isStreamingNow;
+    const validIds = new Set();
+
+    for (const phase of model.phases) {
+      validIds.add(phase.id);
+      let phaseEl = ts.bodyEls.get(phase.id);
+      let childrenEl;
+
+      if (!phaseEl) {
+        phaseEl = document.createElement('div');
+        phaseEl.className = 'agyloom-phase-node';
+        phaseEl.setAttribute('data-agyloom-owned', '1');
+        ts.bodyEls.set(phase.id, phaseEl);
+        bodyEl.appendChild(phaseEl);
+
+        if (phase.hasThinking) {
+          const isOpen = !ts.collapsedThinks.has(phase.id);
+          phaseEl.setAttribute('data-think-open', isOpen ? '1' : '0');
+
+          const headBtn = document.createElement('button');
+          headBtn.type = 'button';
+          headBtn.className = 'agyloom-think-head';
+
+          const iconWrap = document.createElement('span');
+          iconWrap.className = 'agyloom-think-icon';
+          iconWrap.innerHTML = ICONS.thinking;
+
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'agyloom-think-title';
+
+          const subSpan = document.createElement('span');
+          subSpan.className = 'agyloom-think-sub';
+
+          headBtn.appendChild(iconWrap);
+          headBtn.appendChild(titleSpan);
+          headBtn.appendChild(subSpan);
+          headBtn.insertAdjacentHTML('beforeend', ICONS.thinkChevron);
+
+          headBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (ts.collapsedThinks.has(phase.id)) {
+              ts.collapsedThinks.delete(phase.id);
+              phaseEl.setAttribute('data-think-open', '1');
+            } else {
+              ts.collapsedThinks.add(phase.id);
+              phaseEl.setAttribute('data-think-open', '0');
+            }
+          });
+
+          const proseWrap = document.createElement('div');
+          proseWrap.className = 'agyloom-think-prose-wrap';
+
+          const proseEl = document.createElement('div');
+          proseEl.className = 'agyloom-think-prose';
+          proseEl.addEventListener('scroll', () => {
+            if (proseEl.dataset.programmaticScroll === '1') return;
+            const distFromBottom = proseEl.scrollHeight - proseEl.clientHeight - proseEl.scrollTop;
+            proseEl.dataset.userScrolled = distFromBottom > 22 ? '1' : '0';
+            proseWrap.setAttribute('data-at-bottom', distFromBottom < 12 ? '1' : '0');
+          });
+
+          proseWrap.appendChild(proseEl);
+          phaseEl.appendChild(headBtn);
+          phaseEl.appendChild(proseWrap);
+
+          if (shouldAnimateNew && phase.isStreaming) {
+            const tObj = { containerEl: proseEl, targetText: phase.thinkingText, shownLen: 0, inQueue: true };
+            ts.thinkStreams.set(phase.id, tObj);
+            customThinkQueue.push(tObj);
+            ensureStreamTicker();
+          } else {
+            renderThinkingProse(proseEl, phase.thinkingText);
+            ts.thinkStreams.set(phase.id, { containerEl: proseEl, targetText: phase.thinkingText, shownLen: phase.thinkingText.length, inQueue: false });
+          }
+        } else {
+          const silentHead = document.createElement('div');
+          silentHead.className = 'agyloom-phase-silent-head';
+          const dot = document.createElement('span');
+          dot.className = 'agyloom-phase-silent-dot';
+          const labelSpan = document.createElement('span');
+          silentHead.appendChild(dot);
+          silentHead.appendChild(labelSpan);
+          phaseEl.appendChild(silentHead);
+        }
+
+        childrenEl = document.createElement('div');
+        childrenEl.className = 'agyloom-phase-children';
+        phaseEl.appendChild(childrenEl);
+      } else {
+        childrenEl = phaseEl.querySelector(':scope > .agyloom-phase-children');
+      }
+
+      phaseEl.setAttribute('data-has-tools', phase.children.length > 0 ? '1' : '0');
+      phaseEl.setAttribute('data-has-think', phase.hasThinking ? '1' : '0');
+
+      if (phase.hasThinking) {
+        phaseEl.setAttribute('data-think-open', !ts.collapsedThinks.has(phase.id) ? '1' : '0');
+        const liveSec = phase.isStreaming && phase.startedAtMs
+          ? Math.max(1, Math.floor((Date.now() - phase.startedAtMs) / 1000))
+          : phase.durSec;
+        const topic = phase.isStreaming ? extractLatestThinkTopic(phase.thinkingText) : '';
+        const thinkLabel = phase.isStreaming
+          ? (topic ? `正在思考 · ${topic} · ${liveSec} 秒` : `正在思考 · ${liveSec} 秒`)
+          : (phase.durSec > 0 ? `已思考 ${formatDurationSec(phase.durSec)}` : '思考过程');
+        const subParts = [];
+        if (phase.children.length > 0) subParts.push(`调度 ${phase.children.length} 个工具`);
+        subParts.push(`${phase.thinkingText.length} 字`);
+        const subText = subParts.join(' · ');
+
+        const titleSpan = phaseEl.querySelector(':scope > .agyloom-think-head > .agyloom-think-title');
+        const subSpan = phaseEl.querySelector(':scope > .agyloom-think-head > .agyloom-think-sub');
+        if (titleSpan) {
+          if (titleSpan.textContent !== thinkLabel) titleSpan.textContent = thinkLabel;
+          if (phase.isStreaming) titleSpan.classList.add('agyloom-shimmer-text');
+          else titleSpan.classList.remove('agyloom-shimmer-text');
+        }
+        if (subSpan && subSpan.textContent !== subText) subSpan.textContent = subText;
+
+        const tObj = ts.thinkStreams.get(phase.id);
+        if (tObj && tObj.targetText !== phase.thinkingText) {
+          tObj.targetText = phase.thinkingText;
+          if (shouldAnimateNew) {
+            if (!tObj.inQueue) {
+              tObj.inQueue = true;
+              customThinkQueue.push(tObj);
+            }
+            ensureStreamTicker();
+          } else {
+            tObj.shownLen = phase.thinkingText.length;
+            renderThinkingProse(tObj.containerEl, phase.thinkingText);
+          }
+        }
+      } else {
+        const silentHead = phaseEl.querySelector(':scope > .agyloom-phase-silent-head');
+        if (silentHead) {
+          const labelSpan = silentHead.querySelector('span:last-child');
+          const allQuestions = phase.children.length > 0 && phase.children.every(c => c.cat === 'question');
+          const txt = allQuestions
+            ? (phase.children.some(c => c.isRunning) ? '等待你的选择' : '交互确认')
+            : (phase.children.length > 1 ? `并行调用 (${phase.children.length} 步)` : '工具调用');
+          if (labelSpan && labelSpan.textContent !== txt) labelSpan.textContent = txt;
+        }
+      }
+
+      if (childrenEl) {
+        if (phase.children.length === 0) {
+          childrenEl.style.display = 'none';
+        } else {
+          childrenEl.style.display = '';
+          for (const childItem of phase.children) {
+            validIds.add(childItem.id);
+            renderToolItemNode(childItem, ts, shouldAnimateNew, childrenEl);
+          }
+        }
+      }
+
+      if (phaseEl.parentElement !== bodyEl) bodyEl.appendChild(phaseEl);
+    }
+
+    for (const [id, el] of ts.bodyEls.entries()) {
+      if (!validIds.has(id)) {
+        el.remove();
+        ts.bodyEls.delete(id);
+        ts.thinkStreams.delete(id);
+      }
+    }
+  }
+
+  const SIDEBAR_ATTRS = [
+    'data-agyloom-native-hidden',
+    'data-agyloom-replaced-turn',
+    'data-agyloom-pulse',
+    'data-agyloom-enter',
+    'data-agyloom-step-pending',
+    'data-agyloom-reveal'
+  ];
+
+  function teardownLoomChains() {
+    if (typeof flushAllBufferedText === 'function') {
+      flushAllBufferedText();
+    }
+    document.querySelectorAll('.agyloom-chain-root[data-agyloom-owned="1"]').forEach(el => el.remove());
+    for (const attr of SIDEBAR_ATTRS) {
+      document.querySelectorAll(`[${attr}]`).forEach(el => el.removeAttribute(attr));
+    }
+  }
+
+  function applyConfig(nextCfg = {}) {
+    const prevEnabled = loomEnabled;
+    loomConfig = sanitizeConfig({ ...loomConfig, ...nextCfg });
+    loomEnabled = loomConfig.enabled;
+    persistConfigLocal(loomConfig);
+    document.documentElement.setAttribute('data-agyloom-mode', loomEnabled ? 'enhanced' : 'official');
+
+    if (!loomConfig.smoothStream && typeof flushAllBufferedText === 'function') {
+      flushAllBufferedText();
+    }
+
+    if (!loomEnabled) {
+      if (prevEnabled || document.querySelector('.agyloom-chain-root')) {
+        teardownLoomChains();
+      }
+    } else {
+      syncAll();
+    }
+    return { ...loomConfig };
+  }
+
+  function setLoomEnabled(next) {
+    return applyConfig({ enabled: Boolean(next) }).enabled;
+  }
+
+  function getSnapshot() {
+    const responses = document.querySelectorAll('[data-testid="agent-response"]');
+    const skillsSet = new Set();
+    const mcpsSet = new Set();
+    let totalTools = 0;
+
+    for (let i = 0; i < responses.length; i++) {
+      const { steps, anchorBtn } = extractStepsForResponse(responses[i]);
+      const model = parseStepsToModel(steps, anchorBtn, false);
+      totalTools += model.toolCount || 0;
+      for (const sp of model.specials || []) {
+        if (sp.kind === 'skill') skillsSet.add(sp.fullLabel);
+        else if (sp.kind === 'mcp') mcpsSet.add(sp.fullLabel);
+      }
+    }
+
+    return {
+      injected: true,
+      version: '3.5.0',
+      title: document.title,
+      enabled: loomEnabled,
+      config: { ...loomConfig },
+      responses: responses.length,
+      chains: document.querySelectorAll('.agyloom-chain-root').length,
+      totalTools,
+      skills: Array.from(skillsSet),
+      mcps: Array.from(mcpsSet)
+    };
+  }
+
+  function runUiAction(action) {
+    if (action === 'sync_now') {
+      syncAll();
+      return { ok: true, chains: document.querySelectorAll('.agyloom-chain-root').length };
+    }
+    if (!loomEnabled) {
+      return { ok: false, reason: 'official_mode' };
+    }
+
+    const roots = document.querySelectorAll('.agyloom-chain-root[data-agyloom-owned="1"]');
+    if (action === 'expand_all' || action === 'collapse_all') {
+      const expand = action === 'expand_all';
+      document.querySelectorAll('[data-testid="agent-response"]').forEach((respEl) => {
+        const ts = turnStates.get(respEl);
+        if (ts) persistTurnExpanded(ts, expand);
+      });
+      roots.forEach(r => r.setAttribute('data-expanded', expand ? 'true' : 'false'));
+      return { ok: true, count: roots.length, expanded: expand };
+    }
+
+    if (action === 'toggle_tools_only') {
+      let nextVal = null;
+      document.querySelectorAll('[data-testid="agent-response"]').forEach((respEl) => {
+        const ts = turnStates.get(respEl);
+        if (!ts) return;
+        if (nextVal === null) nextVal = !ts.toolsOnly;
+        persistTurnToolsOnly(ts, nextVal);
+        const root = respEl.querySelector(':scope > .agyloom-chain-root[data-agyloom-owned="1"]');
+        if (root) {
+          if (nextVal) {
+            persistTurnExpanded(ts, true);
+            root.setAttribute('data-expanded', 'true');
+            root.setAttribute('data-tools-only', '1');
+          } else {
+            root.removeAttribute('data-tools-only');
+          }
+          const btn = root.querySelector('.agyloom-filter-btn');
+          if (btn) btn.setAttribute('data-active', nextVal ? '1' : '0');
+        }
+      });
+      return { ok: true, toolsOnly: Boolean(nextVal) };
+    }
+
+    return { ok: false, reason: 'unknown_action' };
+  }
+
+  function syncAll() {
+    syncTheme();
+    if (!loomEnabled) return;
+
+    const streaming = isActivelyStreaming();
+    if (!streaming && textQueue.length === 0) {
+      document.querySelectorAll('[data-agyloom-reveal="pending"]').forEach((el) => {
+        el.dataset.agyloomReveal = 'visible';
+      });
+    }
+
+    const responses = document.querySelectorAll('[data-testid="agent-response"]');
+    const lastIdx = responses.length - 1;
+
+    for (let i = 0; i < responses.length; i++) {
+      const respEl = responses[i];
+      const { steps, anchorBtn } = extractStepsForResponse(respEl);
+      const isTurnRunning = (i === lastIdx && streaming);
+      const model = parseStepsToModel(steps, anchorBtn, isTurnRunning);
+      renderTurnChain(respEl, model, i === lastIdx, streaming);
+    }
+  }
+
+  // =========================================================================
+  // Unified Uniform-Speed Streaming Reveal (Custom Thinking + Final Reply)
+  // =========================================================================
+  const mountedAt = performance.now();
+  const textStates = new WeakMap();
+  const blockRevealed = new WeakMap();
+  const rootBlockSnapshots = new WeakMap();
+  const textQueue = [];
+
+  let isApplyingOwnWrite = false;
+  let isApplyingOwnScroll = false;
+  let streamRafId = null;
+  let lastStreamTs = 0;
+  let charBudget = 0;
+  let thinkCharBudget = 0;
+  let smoothThinkRate = 0;
+  let userScrolledUp = false;
+  let lastUserInputTs = 0;
+  let bypassScrollGlideUntil = 0;
+  let lastUserMsgCount = document.querySelectorAll('[data-testid="user-message"]').length;
+  let renderedScrollTop = null;
+  let lastUrl = location.href;
+
+  function isActivelyStreaming() {
+    const cancelBtn = document.querySelector('[data-testid="input-cancel-button"]');
+    if (!cancelBtn) return false;
+    return cancelBtn.offsetParent !== null || getComputedStyle(cancelBtn).display !== 'none';
+  }
+
+  function getLastAgentResponse() {
+    const list = document.querySelectorAll('[data-testid="agent-response"]');
+    return list.length ? list[list.length - 1] : null;
+  }
+
+  function getViewport() {
+    return document.querySelector('[data-testid="autoscroll-viewport"]');
+  }
+
+  function isEligibleReplyContainer(node) {
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    if (!el || !el.isConnected) return false;
+    if (el.closest('[data-agyloom-owned="1"], [data-agyloom-native-hidden="1"], button, svg, style, script, textarea, input')) return false;
+    const lastResp = getLastAgentResponse();
+    if (!lastResp || !lastResp.contains(el)) return false;
+    return Boolean(el.closest('[data-markdown-root]'));
+  }
+
+  function findRevealBlock(el) {
+    if (!el) return null;
+    const block = el.closest('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, tr');
+    if (block && !block.hasAttribute('data-markdown-root')) return block;
+    return null;
+  }
+
+  function getBlockAlreadyRevealed(blockEl) {
+    if (!blockEl) return 0;
+    if (blockRevealed.has(blockEl)) return blockRevealed.get(blockEl);
+    const root = blockEl.closest('[data-markdown-root]');
+    if (!root) return 0;
+    const snaps = rootBlockSnapshots.get(root);
+    if (!snaps) return 0;
+    const idx = Array.from(root.children).indexOf(blockEl);
+    const prefix = (blockEl.textContent || '').trim().slice(0, 12);
+    if (idx >= 0 && snaps[idx] && snaps[idx].tag === blockEl.tagName && prefix && snaps[idx].prefix === prefix) {
+      blockRevealed.set(blockEl, snaps[idx].revealed);
+      return snaps[idx].revealed;
+    }
+    return 0;
+  }
+
+  function recordBlockProgress(blockEl, deltaChars) {
+    if (!blockEl || deltaChars <= 0) return;
+    const next = (blockRevealed.get(blockEl) || 0) + deltaChars;
+    blockRevealed.set(blockEl, next);
+    const root = blockEl.closest('[data-markdown-root]');
+    if (!root) return;
+    const idx = Array.from(root.children).indexOf(blockEl);
+    if (idx < 0) return;
+    let snaps = rootBlockSnapshots.get(root);
+    if (!snaps) {
+      snaps = [];
+      rootBlockSnapshots.set(root, snaps);
+    }
+    const prefix = (blockEl.textContent || '').trim().slice(0, 12);
+    snaps[idx] = { tag: blockEl.tagName, prefix, revealed: next };
+  }
+
+  function enqueueTextNode(textNode, targetText, initialShown, markBlockPending) {
+    if (!textNode || !textNode.isConnected) return;
+    let state = textStates.get(textNode);
+    const blockEl = findRevealBlock(textNode.parentElement);
+    const isCode = Boolean(textNode.parentElement?.closest('pre, code'));
+
+    if (!state) {
+      state = {
+        target: targetText,
+        shown: Math.max(0, Math.min(initialShown, targetText.length)),
+        inQueue: false,
+        blockEl,
+        isCode,
+        lastWrittenValue: null
+      };
+      textStates.set(textNode, state);
+    } else {
+      const prevPrefix = state.target.slice(0, state.shown);
+      if (!targetText.startsWith(prevPrefix)) {
+        let common = 0;
+        const maxLen = Math.min(prevPrefix.length, targetText.length);
+        while (common < maxLen && prevPrefix.charCodeAt(common) === targetText.charCodeAt(common)) {
+          common++;
+        }
+        state.shown = common;
+      }
+      state.target = targetText;
+      if (blockEl && !state.blockEl) state.blockEl = blockEl;
+    }
+
+    if (state.shown >= state.target.length) return;
+
+    if (markBlockPending && state.blockEl && state.shown === 0 && !state.blockEl.dataset.agyloomReveal && textQueue.length > 0) {
+      state.blockEl.dataset.agyloomReveal = 'pending';
+    }
+
+    const initialSlice = state.target.slice(0, state.shown);
+    state.lastWrittenValue = initialSlice;
+    isApplyingOwnWrite = true;
+    try {
+      textNode.nodeValue = initialSlice;
+    } finally {
+      isApplyingOwnWrite = false;
+    }
+
+    if (!state.inQueue) {
+      state.inQueue = true;
+      textQueue.push(textNode);
+    }
+    ensureStreamTicker();
+  }
+
+  function collectTextNodes(rootNode) {
+    const nodes = [];
+    if (rootNode.nodeType === 3) {
+      if (rootNode.nodeValue && rootNode.nodeValue.length > 0) nodes.push(rootNode);
+      return nodes;
+    }
+    if (rootNode.nodeType !== 1) return nodes;
+    if (rootNode.matches?.('[data-agyloom-owned="1"], button, svg, style, script')) return nodes;
+
+    const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        if (!n.nodeValue || n.nodeValue.length === 0) return NodeFilter.FILTER_REJECT;
+        const p = n.parentElement;
+        if (!p || p.closest('[data-agyloom-owned="1"], button, svg, style, script')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    let cur;
+    while ((cur = walker.nextNode())) nodes.push(cur);
+    return nodes;
+  }
+
+  function enqueueAddedSubtree(added) {
+    const texts = collectTextNodes(added);
+    if (!texts.length) return;
+    const blockOffsets = new Map();
+    for (const tn of texts) {
+      const full = tn.nodeValue || '';
+      const blockEl = findRevealBlock(tn.parentElement);
+      let skip = 0;
+      if (blockEl) {
+        if (!blockOffsets.has(blockEl)) {
+          blockOffsets.set(blockEl, getBlockAlreadyRevealed(blockEl));
+        }
+        const remSkip = blockOffsets.get(blockEl);
+        if (remSkip > 0) {
+          skip = Math.min(full.length, remSkip);
+          blockOffsets.set(blockEl, remSkip - skip);
+        }
+      }
+      if (full.length > skip) {
+        enqueueTextNode(tn, full, skip, skip === 0);
+      }
+    }
+  }
+
+  function advanceByCodePoints(str, startIdx, count) {
+    let idx = startIdx;
+    let steps = 0;
+    while (idx < str.length && steps < count) {
+      const code = str.charCodeAt(idx);
+      idx += (code >= 0xD800 && code <= 0xDBFF && idx + 1 < str.length) ? 2 : 1;
+      steps++;
+    }
+    return idx;
+  }
+
+  function smoothScrollStep(dt) {
+    const now = performance.now();
+    if (userScrolledUp || (now - lastUserInputTs < 450) || now < bypassScrollGlideUntil) return false;
+    if (textQueue.length === 0 && customStepQueue.length === 0 && customThinkQueue.length === 0) return false;
+
+    const viewport = getViewport();
+    if (!viewport) return false;
+
+    const targetTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+    if (renderedScrollTop === null) renderedScrollTop = viewport.scrollTop;
+
+    const diff = targetTop - renderedScrollTop;
+    if (diff <= 0.4) {
+      renderedScrollTop = targetTop;
+      return false;
+    }
+    if (diff > 360) {
+      renderedScrollTop = targetTop;
+      isApplyingOwnScroll = true;
+      try {
+        viewport.scrollTop = renderedScrollTop;
+      } finally {
+        isApplyingOwnScroll = false;
+      }
+      return false;
+    }
+
+    const alpha = 1 - Math.exp(-dt * 0.0095);
+    const maxStep = (dt / 16.67) * Math.max(5.2, Math.min(18, diff * 0.14));
+    const step = Math.min(diff, Math.max(0.75, Math.min(maxStep, diff * alpha)));
+    renderedScrollTop = Math.min(targetTop, renderedScrollTop + step);
+
+    isApplyingOwnScroll = true;
+    try {
+      viewport.scrollTop = renderedScrollTop;
+    } finally {
+      isApplyingOwnScroll = false;
+    }
+    return targetTop - renderedScrollTop > 0.6;
+  }
+
+  function streamTick(ts) {
+    streamRafId = null;
+
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      flushAllBufferedText();
+      return;
+    }
+
+    const dt = lastStreamTs ? Math.min(50, Math.max(4, ts - lastStreamTs)) : 16;
+    lastStreamTs = ts;
+    const streaming = isActivelyStreaming();
+
+    const stepInterval = streaming ? 135 : 75;
+    if (customStepQueue.length > 0) {
+      while (customStepQueue.length > 0 && !customStepQueue[0].isConnected) {
+        customStepQueue.shift();
+      }
+      if (customStepQueue.length > 0 && (ts - lastCustomStepRevealTs >= stepInterval)) {
+        const nextStep = customStepQueue.shift();
+        lastCustomStepRevealTs = ts;
+        nextStep.removeAttribute('data-agyloom-step-pending');
+        nextStep.setAttribute('data-agyloom-enter', '1');
+        setTimeout(() => nextStep.removeAttribute('data-agyloom-enter'), 260);
+      }
+    }
+
+    for (let i = customThinkQueue.length - 1; i >= 0; i--) {
+      const tObj = customThinkQueue[i];
+      if (!tObj.containerEl.isConnected || tObj.shownLen >= tObj.targetText.length) {
+        tObj.inQueue = false;
+        customThinkQueue.splice(i, 1);
+      }
+    }
+    if (customThinkQueue.length > 0) {
+      let totalThinkBacklog = 0;
+      for (let i = 0; i < customThinkQueue.length; i++) {
+        totalThinkBacklog += Math.max(0, customThinkQueue[i].targetText.length - customThinkQueue[i].shownLen);
+      }
+      const head = customThinkQueue[0];
+      const rem = head.targetText.length - head.shownLen;
+      const basis = Math.max(40, head.targetText.length, totalThinkBacklog);
+      const targetSec = Math.min(3.5, Math.max(1.3, 1.0 + Math.log10(basis / 40) * 1.45));
+      let desiredRate = basis / targetSec;
+      if (customThinkQueue.length > 1) {
+        desiredRate *= Math.min(1.8, 1 + (customThinkQueue.length - 1) * 0.35);
+      }
+      if (!streaming) {
+        desiredRate = Math.max(desiredRate * 1.35, rem / 1.4);
+      }
+      desiredRate = Math.max(65, Math.min(streaming ? 820 : 1200, desiredRate));
+      smoothThinkRate = smoothThinkRate
+        ? smoothThinkRate + (desiredRate - smoothThinkRate) * Math.min(1, dt / 120)
+        : desiredRate;
+
+      thinkCharBudget += (smoothThinkRate * dt) / 1000;
+      const emit = Math.floor(thinkCharBudget);
+      if (emit > 0) {
+        thinkCharBudget -= emit;
+        head.shownLen = advanceByCodePoints(head.targetText, head.shownLen, emit);
+        renderThinkingProse(head.containerEl, head.targetText.slice(0, head.shownLen));
+        if (head.shownLen >= head.targetText.length) {
+          head.inQueue = false;
+          customThinkQueue.shift();
+        }
+      }
+    } else {
+      thinkCharBudget = 0;
+      smoothThinkRate = 0;
+    }
+
+    let backlog = 0;
+    for (let i = textQueue.length - 1; i >= 0; i--) {
+      const node = textQueue[i];
+      const st = textStates.get(node);
+      if (!node.isConnected || !st || st.shown >= st.target.length) {
+        if (st) st.inQueue = false;
+        textQueue.splice(i, 1);
+      } else {
+        backlog += (st.target.length - st.shown);
+      }
+    }
+
+    if (textQueue.length > 0) {
+      const headState = textStates.get(textQueue[0]);
+      const inCode = Boolean(headState?.isCode);
+      const baseRate = inCode ? 135 : (streaming ? 48 : 88);
+      const maxRate = inCode ? 200 : (streaming ? 92 : 140);
+      const rate = Math.min(maxRate, baseRate + Math.sqrt(backlog) * 1.9);
+
+      charBudget += (rate * dt) / 1000;
+      let toEmit = Math.floor(charBudget);
+      if (toEmit > 0) charBudget -= toEmit;
+
+      isApplyingOwnWrite = true;
+      try {
+        while (toEmit > 0 && textQueue.length > 0) {
+          const node = textQueue[0];
+          const st = textStates.get(node);
+          if (!node.isConnected || !st) {
+            textQueue.shift();
+            continue;
+          }
+          if (st.blockEl && st.blockEl.dataset.agyloomReveal === 'pending') {
+            st.blockEl.dataset.agyloomReveal = 'visible';
+          }
+          const remaining = st.target.length - st.shown;
+          if (remaining <= toEmit) {
+            st.shown = st.target.length;
+            st.lastWrittenValue = st.target;
+            node.nodeValue = st.target;
+            recordBlockProgress(st.blockEl, remaining);
+            st.inQueue = false;
+            textQueue.shift();
+            toEmit -= remaining;
+          } else {
+            const nextIdx = advanceByCodePoints(st.target, st.shown, toEmit);
+            const delta = nextIdx - st.shown;
+            st.shown = nextIdx;
+            const slice = st.target.slice(0, st.shown);
+            st.lastWrittenValue = slice;
+            node.nodeValue = slice;
+            recordBlockProgress(st.blockEl, delta);
+            toEmit = 0;
+          }
+        }
+      } finally {
+        isApplyingOwnWrite = false;
+      }
+    } else {
+      charBudget = 0;
+    }
+
+    const stillScrolling = smoothScrollStep(dt);
+
+    if (textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0 || stillScrolling) {
+      streamRafId = requestAnimationFrame(streamTick);
+    } else {
+      lastStreamTs = 0;
+      renderedScrollTop = null;
+    smoothThinkRate = 0;
+    thinkCharBudget = 0;
+    }
+  }
+
+  function ensureStreamTicker() {
+    if (!streamRafId) {
+      lastStreamTs = 0;
+      const vp = getViewport();
+      if (vp && renderedScrollTop === null) renderedScrollTop = vp.scrollTop;
+      streamRafId = requestAnimationFrame(streamTick);
+    }
+  }
+
+  function flushAllBufferedText() {
+    if (streamRafId) {
+      cancelAnimationFrame(streamRafId);
+      streamRafId = null;
+    }
+    while (customStepQueue.length > 0) {
+      const s = customStepQueue.shift();
+      s.removeAttribute('data-agyloom-step-pending');
+    }
+    while (customThinkQueue.length > 0) {
+      const t = customThinkQueue.shift();
+      t.inQueue = false;
+      t.shownLen = t.targetText.length;
+      if (t.containerEl.isConnected) renderThinkingProse(t.containerEl, t.targetText);
+    }
+    isApplyingOwnWrite = true;
+    try {
+      while (textQueue.length > 0) {
+        const node = textQueue.shift();
+        const st = textStates.get(node);
+        if (st) {
+          st.inQueue = false;
+          st.shown = st.target.length;
+          st.lastWrittenValue = st.target;
+          if (node.isConnected) node.nodeValue = st.target;
+          if (st.blockEl && st.blockEl.dataset.agyloomReveal === 'pending') {
+            st.blockEl.dataset.agyloomReveal = 'visible';
+          }
+        }
+      }
+    } finally {
+      isApplyingOwnWrite = false;
+    }
+    renderedScrollTop = null;
+    smoothThinkRate = 0;
+    thinkCharBudget = 0;
+    document.querySelectorAll('[data-agyloom-reveal]').forEach(el => el.removeAttribute('data-agyloom-reveal'));
+    document.querySelectorAll('[data-agyloom-step-pending]').forEach(el => el.removeAttribute('data-agyloom-step-pending'));
+  }
+
+  function triggerSendScrollBypass() {
+    bypassScrollGlideUntil = performance.now() + 900;
+    userScrolledUp = false;
+    renderedScrollTop = null;
+    smoothThinkRate = 0;
+    thinkCharBudget = 0;
+  }
+
+  function markUserScrollIntent(vp) {
+    lastUserInputTs = performance.now();
+    if (vp) renderedScrollTop = vp.scrollTop;
+  }
+
+  function onWheel(e) {
+    const thinkBox = e.target?.closest?.('.agyloom-think-prose[data-scrollable="1"]');
+    if (thinkBox && thinkBox.scrollHeight > thinkBox.clientHeight) {
+      const canScrollUp = e.deltaY < 0 && thinkBox.scrollTop > 0;
+      const canScrollDown = e.deltaY > 0 && (thinkBox.scrollTop + thinkBox.clientHeight < thinkBox.scrollHeight - 1);
+      if (canScrollUp || canScrollDown) {
+        return;
+      }
+    }
+    const vp = e.target?.closest?.('[data-testid="autoscroll-viewport"]');
+    if (!vp) return;
+    markUserScrollIntent(vp);
+    if (e.deltaY < 0) userScrolledUp = true;
+    else if (e.deltaY > 0 && (vp.scrollHeight - vp.clientHeight - vp.scrollTop < 48)) userScrolledUp = false;
+  }
+
+  function onPointerOrTouchDown(e) {
+    const vp = e.target?.closest?.('[data-testid="autoscroll-viewport"], [data-testid="overlay-scrollbar"]');
+    if (vp) markUserScrollIntent(getViewport());
+  }
+
+  function onKeyDown(e) {
+    if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
+      const active = document.activeElement;
+      if (!active || active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' || active.isContentEditable) return;
+      markUserScrollIntent(getViewport());
+    }
+  }
+
+  function onSendAction(e) {
+    if (e.type === 'keydown') {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      if (!e.target?.closest?.('[data-testid="agent-input-box"]')) return;
+      triggerSendScrollBypass();
+      return;
+    }
+    if (e.type === 'click') {
+      const btn = e.target?.closest?.('[data-testid="agent-input-box"] button');
+      if (btn && !btn.closest('[data-testid="add-context-button"], [data-testid="model-selector-trigger"], [data-testid="permissions-selector-trigger"], [data-testid="voice-start-button"]')) {
+        triggerSendScrollBypass();
+      }
+    }
+  }
+
+  function onScroll(e) {
+    if (isApplyingOwnScroll) return;
+    const vp = e.target;
+    if (!vp || vp.dataset?.testid !== 'autoscroll-viewport') return;
+
+    const now = performance.now();
+    if (vp.scrollHeight - vp.clientHeight - vp.scrollTop < 36) userScrolledUp = false;
+
+    const hasPendingReveal = textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0;
+    const jump = renderedScrollTop !== null ? (vp.scrollTop - renderedScrollTop) : 0;
+    if (!userScrolledUp && hasPendingReveal && (now >= bypassScrollGlideUntil) && (now - lastUserInputTs > 500) && jump > 2.5 && jump <= 200) {
+      isApplyingOwnScroll = true;
+      try {
+        vp.scrollTop = renderedScrollTop;
+      } finally {
+        isApplyingOwnScroll = false;
+      }
+      ensureStreamTicker();
+      return;
+    }
+    renderedScrollTop = vp.scrollTop;
+  }
+
+  document.addEventListener('wheel', onWheel, { passive: true, capture: true });
+  document.addEventListener('pointerdown', onPointerOrTouchDown, { passive: true, capture: true });
+  document.addEventListener('touchstart', onPointerOrTouchDown, { passive: true, capture: true });
+  document.addEventListener('keydown', onKeyDown, { passive: true, capture: true });
+  document.addEventListener('keydown', onSendAction, { passive: true, capture: true });
+  document.addEventListener('click', onSendAction, { passive: true, capture: true });
+  document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+
+  // =========================================================================
+  // Throttled Structural Sync + Mutation Interception
+  // =========================================================================
+  let rafId = null;
+  let timerId = null;
+  let lastRun = 0;
+
+  function scheduleSync() {
+    if (rafId || timerId) return;
+    const elapsed = performance.now() - lastRun;
+    const delay = elapsed < 24 ? 24 - elapsed : 0;
+    const run = () => {
+      timerId = null;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        lastRun = performance.now();
+        try { syncAll(); } catch (err) { console.warn('[AgyLoom] sync error:', err); }
+      });
+    };
+    if (delay > 0) timerId = setTimeout(run, delay);
+    else run();
+  }
+
+  const observer = new MutationObserver((mutations) => {
+    if (isApplyingOwnWrite) return;
+
+    if (!loomEnabled) {
+      return;
+    }
+
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      flushAllBufferedText();
+      lastUserMsgCount = document.querySelectorAll('[data-testid="user-message"]').length;
+    } else {
+      const curUserMsgCount = document.querySelectorAll('[data-testid="user-message"]').length;
+      if (curUserMsgCount > lastUserMsgCount) {
+        lastUserMsgCount = curUserMsgCount;
+        triggerSendScrollBypass();
+      }
+    }
+
+    const canBufferStream = loomConfig.smoothStream && (performance.now() - mountedAt > 350) && isActivelyStreaming();
+    let needsStructuralSync = false;
+    const addedCandidates = [];
+
+    for (let i = 0; i < mutations.length; i++) {
+      const m = mutations[i];
+      const targetEl = m.target?.nodeType === 1 ? m.target : m.target?.parentElement;
+      if (targetEl && (targetEl.hasAttribute?.('data-agyloom-owned') || targetEl.closest?.('[data-agyloom-owned="1"]'))) {
+        continue;
+      }
+
+      if (m.type === 'characterData') {
+        if (canBufferStream && isEligibleReplyContainer(m.target)) {
+          const newVal = m.target.nodeValue || '';
+          const oldVal = m.oldValue || '';
+          const existing = textStates.get(m.target);
+          if (existing && newVal === existing.lastWrittenValue) continue;
+          if (existing || newVal.length > oldVal.length + 1) {
+            enqueueTextNode(m.target, newVal, existing ? existing.shown : oldVal.length, false);
+          }
+        } else if (targetEl?.closest?.('[data-testid="agent-response"]')) {
+          needsStructuralSync = true;
+        }
+        continue;
+      }
+
+      needsStructuralSync = true;
+
+      if (m.type === 'childList' && canBufferStream && m.addedNodes.length > 0) {
+        for (const added of m.addedNodes) {
+          addedCandidates.push(added);
+        }
+      }
+    }
+
+    if (needsStructuralSync) {
+      // Update native-hidden attributes BEFORE checking reply eligibility so replies added inside an existing step are unhidden first
+      document.querySelectorAll('[data-testid="agent-response"][data-agyloom-replaced-turn="1"]').forEach(markNativeHidden);
+      scheduleSync();
+    }
+
+    if (addedCandidates.length > 0) {
+      for (const added of addedCandidates) {
+        if (isEligibleReplyContainer(added)) {
+          enqueueAddedSubtree(added);
+        }
+      }
+    }
+  });
+
+  observer.observe(document.body || document.documentElement, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    characterDataOldValue: true,
+    attributes: true,
+    attributeFilter: ['aria-expanded', 'class', 'data-theme']
+  });
+
+  let lastIdleSync = 0;
+  const intervalId = setInterval(() => {
+    const now = performance.now();
+    if (!loomEnabled) {
+      if (now - lastIdleSync >= 2400) {
+        lastIdleSync = now;
+        syncTheme();
+      }
+      return;
+    }
+    if (isActivelyStreaming() || now - lastIdleSync >= 2400) {
+      lastIdleSync = now;
+      scheduleSync();
+    }
+  }, 300);
+  const onDomReady = () => scheduleSync();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', onDomReady, { once: true });
+  }
+  scheduleSync();
+
+  window[GLOBAL_KEY] = {
+    version: '3.5.0',
+    sync: syncAll,
+    flush: flushAllBufferedText,
+    isEnabled: () => loomEnabled,
+    setEnabled: setLoomEnabled,
+    toggle: () => setLoomEnabled(!loomEnabled),
+    applyConfig,
+    getSnapshot,
+    runAction: runUiAction,
+    destroy(opts = {}) {
+      observer.disconnect();
+      clearInterval(intervalId);
+      document.removeEventListener('DOMContentLoaded', onDomReady);
+      document.removeEventListener('wheel', onWheel, { capture: true });
+      document.removeEventListener('pointerdown', onPointerOrTouchDown, { capture: true });
+      document.removeEventListener('touchstart', onPointerOrTouchDown, { capture: true });
+      document.removeEventListener('keydown', onKeyDown, { capture: true });
+      document.removeEventListener('keydown', onSendAction, { capture: true });
+      document.removeEventListener('click', onSendAction, { capture: true });
+      document.removeEventListener('scroll', onScroll, { capture: true });
+      if (rafId) cancelAnimationFrame(rafId);
+      if (timerId) clearTimeout(timerId);
+
+      flushAllBufferedText();
+
+      document.querySelectorAll('[data-agyloom-owned="1"]').forEach(el => el.remove());
+
+      const attrNames = [
+        ...SIDEBAR_ATTRS,
+        'data-agyloom-theme',
+        'data-agyloom-mode'
+      ];
+      for (const attr of attrNames) {
+        document.querySelectorAll(`[${attr}]`).forEach(el => el.removeAttribute(attr));
+      }
+
+      if (!opts.keepStyle) {
+        delete window.__agyLoomTurnStore;
+        if (window.__agyLoomSheet && 'adoptedStyleSheets' in document) {
+          document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== window.__agyLoomSheet);
+          delete window.__agyLoomSheet;
+        }
+        const fallbackStyle = document.getElementById('agy-loom-ui-style');
+        if (fallbackStyle) fallbackStyle.remove();
+      }
+
+      delete window[GLOBAL_KEY];
+    }
+  };
+})();

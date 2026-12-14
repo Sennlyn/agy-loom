@@ -1,0 +1,6 @@
+.DS_Store
+*.log
+*.pid
+runtime-state.json
+.tmp*
+node_modules/

@@ -1,0 +1,1055 @@
+/* ==========================================================================
+   AgyLoom Custom Thinking & Tool Chain UI for Antigravity
+   Rich fields: per-thinking header (brain icon + duration + collapse),
+   structured thinking markdown (lists/headings/code), tool category icons,
+   execution latency pills, exit codes, file size/lines, and pretty cards.
+   Namespace: .agyloom-* / [data-agyloom-*]
+   ========================================================================== */
+
+:root {
+  --agyloom-ink: #1e293b;
+  --agyloom-ink-strong: #0f172a;
+  --agyloom-muted: #64748b;
+  --agyloom-subtle: #94a3b8;
+  --agyloom-line: #e5e7eb;
+  --agyloom-card-bg: #ffffff;
+  --agyloom-card-head: #f8fafc;
+  --agyloom-card-border: #e6e9ef;
+  --agyloom-chip-bg: #f8fafc;
+  --agyloom-chip-ring: #ffffff;
+  --agyloom-chip-border: rgba(148, 163, 184, 0.36);
+  --agyloom-pill-bg: #f1f5f9;
+  --agyloom-pill-hover: #e2e8f0;
+  --agyloom-pill-active-bg: #e2e8f0;
+  --agyloom-row-hover: rgba(15, 23, 42, 0.035);
+  --agyloom-code-bg: rgba(15, 23, 42, 0.05);
+  --agyloom-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
+
+  --agyloom-skill-fg: #3730a3;
+  --agyloom-skill-muted: #6366f1;
+  --agyloom-skill-bg: rgba(99, 102, 241, 0.075);
+  --agyloom-skill-hover: rgba(99, 102, 241, 0.13);
+  --agyloom-skill-bd: rgba(99, 102, 241, 0.22);
+
+  --agyloom-mcp-fg: #5b21b6;
+  --agyloom-mcp-muted: #7c3aed;
+  --agyloom-mcp-bg: rgba(124, 58, 237, 0.075);
+  --agyloom-mcp-hover: rgba(124, 58, 237, 0.13);
+  --agyloom-mcp-bd: rgba(124, 58, 237, 0.22);
+
+  --agyloom-add: #15803d;
+  --agyloom-del: #b91c1c;
+  --agyloom-ok-fg: #15803d;
+  --agyloom-ok-bg: rgba(21, 128, 61, 0.08);
+  --agyloom-err-fg: #b91c1c;
+  --agyloom-err-bg: rgba(185, 28, 28, 0.09);
+  --agyloom-shimmer-base: #64748b;
+  --agyloom-shimmer-peak: #0f172a;
+}
+
+:root[data-agyloom-theme="dark"] {
+  --agyloom-ink: #e2e8f0;
+  --agyloom-ink-strong: #f8fafc;
+  --agyloom-muted: #94a3b8;
+  --agyloom-subtle: #64748b;
+  --agyloom-line: rgba(255, 255, 255, 0.12);
+  --agyloom-card-bg: rgba(255, 255, 255, 0.035);
+  --agyloom-card-head: rgba(255, 255, 255, 0.05);
+  --agyloom-card-border: rgba(255, 255, 255, 0.10);
+  --agyloom-chip-bg: #1e222b;
+  --agyloom-chip-ring: #13151a;
+  --agyloom-chip-border: rgba(148, 163, 184, 0.28);
+  --agyloom-pill-bg: rgba(255, 255, 255, 0.07);
+  --agyloom-pill-hover: rgba(255, 255, 255, 0.12);
+  --agyloom-pill-active-bg: rgba(255, 255, 255, 0.16);
+  --agyloom-row-hover: rgba(255, 255, 255, 0.045);
+  --agyloom-code-bg: rgba(255, 255, 255, 0.08);
+
+  --agyloom-skill-fg: #c7d2fe;
+  --agyloom-skill-muted: #818cf8;
+  --agyloom-skill-bg: rgba(129, 140, 248, 0.14);
+  --agyloom-skill-hover: rgba(129, 140, 248, 0.22);
+  --agyloom-skill-bd: rgba(129, 140, 248, 0.30);
+
+  --agyloom-mcp-fg: #ddd6fe;
+  --agyloom-mcp-muted: #a78bfa;
+  --agyloom-mcp-bg: rgba(167, 139, 250, 0.14);
+  --agyloom-mcp-hover: rgba(167, 139, 250, 0.22);
+  --agyloom-mcp-bd: rgba(167, 139, 250, 0.30);
+
+  --agyloom-add: #4ade80;
+  --agyloom-del: #f87171;
+  --agyloom-ok-fg: #4ade80;
+  --agyloom-ok-bg: rgba(74, 222, 128, 0.12);
+  --agyloom-err-fg: #f87171;
+  --agyloom-err-bg: rgba(248, 113, 113, 0.14);
+  --agyloom-shimmer-base: rgba(226, 232, 240, 0.56);
+  --agyloom-shimmer-peak: #ffffff;
+}
+
+[data-agyloom-native-hidden="1"],
+[data-agyloom-replaced-turn="1"] > [data-step-list="true"] > .relative:not(:has([data-testid="planner-response-text"], [data-markdown-root], input, textarea, select, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"], [data-testid*="approval"], [data-testid*="confirm"])) {
+  display: none !important;
+}
+
+/* ==========================================================================
+   1. Custom Chain Root & Sticky AgyLoom Header Row
+   ========================================================================== */
+
+.agyloom-chain-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 2px 0 8px 0;
+}
+
+.agyloom-header-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 4px 6px 4px;
+  border-radius: 8px;
+  user-select: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.agyloom-chain-root[data-expanded="true"] > .agyloom-header-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: color-mix(in srgb, var(--background, #ffffff) 97%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid color-mix(in srgb, var(--agyloom-line) 70%, transparent);
+  border-radius: 8px 8px 0 0;
+}
+
+.agyloom-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-height: 28px;
+}
+
+.agyloom-task-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 6px 2px 2px;
+  margin: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--agyloom-ink-strong);
+  transition: opacity 0.14s ease;
+}
+
+.agyloom-task-banner:hover {
+  opacity: 0.84;
+}
+
+.agyloom-task-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--agyloom-subtle);
+  flex-shrink: 0;
+  margin-left: 8px;
+  margin-right: 4px;
+}
+
+.agyloom-task-banner[data-running="1"] .agyloom-task-dot {
+  background: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.18);
+  animation: agyloom-pulse-dot 1.4s ease-in-out infinite;
+}
+
+.agyloom-task-banner-text {
+  letter-spacing: -0.01em;
+}
+
+@keyframes agyloom-text-shimmer {
+  0% { background-position: 165% 0; }
+  100% { background-position: -65% 0; }
+}
+
+.agyloom-shimmer-text {
+  background-image: linear-gradient(
+    110deg,
+    var(--agyloom-shimmer-base) 0%,
+    var(--agyloom-shimmer-base) 37%,
+    var(--agyloom-shimmer-peak) 50%,
+    var(--agyloom-shimmer-base) 63%,
+    var(--agyloom-shimmer-base) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  animation: agyloom-text-shimmer 2.0s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agyloom-shimmer-text {
+    animation: none !important;
+    background-image: none !important;
+    color: var(--agyloom-ink-strong) !important;
+  }
+}
+
+.agyloom-header-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 2px 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--agyloom-ink);
+  font-size: 13.5px;
+  line-height: 1.4;
+  border-radius: 8px;
+  transition: opacity 0.14s ease;
+}
+
+.agyloom-header-trigger:hover {
+  opacity: 0.82;
+}
+
+.agyloom-icon-stack {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.agyloom-stack-overflow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  min-width: 28px;
+  padding: 0 9px 0 7px;
+  border-radius: 999px;
+  background: var(--agyloom-pill-bg);
+  color: var(--agyloom-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border: 1.5px solid var(--agyloom-chip-ring);
+  box-shadow: 0 0 0 1px var(--agyloom-chip-border);
+  position: relative;
+  z-index: 1;
+}
+
+.agyloom-stack-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--agyloom-chip-bg);
+  color: var(--agyloom-muted);
+  border: 1.5px solid var(--agyloom-chip-ring);
+  box-shadow: 0 0 0 1px var(--agyloom-chip-border);
+  position: relative;
+  flex-shrink: 0;
+}
+
+.agyloom-stack-chip:not(:first-child) {
+  margin-left: -7px;
+}
+
+.agyloom-stack-chip[data-agyloom-cat="skill"] {
+  color: var(--agyloom-skill-muted);
+  box-shadow: 0 0 0 1px var(--agyloom-skill-bd);
+}
+
+.agyloom-stack-chip[data-agyloom-cat="mcp"] {
+  color: var(--agyloom-mcp-muted);
+  box-shadow: 0 0 0 1px var(--agyloom-mcp-bd);
+}
+
+.agyloom-stack-chip svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agyloom-header-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.agyloom-header-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--agyloom-ink-strong);
+  letter-spacing: -0.01em;
+}
+
+.agyloom-header-meta {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--agyloom-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.agyloom-header-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--agyloom-subtle);
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+  margin-left: -4px;
+}
+
+.agyloom-chain-root[data-expanded="true"] .agyloom-header-chevron {
+  transform: rotate(180deg);
+}
+
+.agyloom-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--agyloom-pill-bg);
+  color: var(--agyloom-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+
+.agyloom-chain-root[data-expanded="false"] .agyloom-filter-btn {
+  opacity: 0.55;
+}
+
+.agyloom-chain-root[data-expanded="false"]:hover .agyloom-filter-btn,
+.agyloom-chain-root[data-expanded="true"] .agyloom-filter-btn {
+  opacity: 1;
+}
+
+.agyloom-filter-btn:hover {
+  background: var(--agyloom-pill-hover);
+  color: var(--agyloom-ink-strong);
+}
+
+.agyloom-filter-btn[data-active="1"] {
+  background: var(--agyloom-pill-active-bg);
+  color: var(--agyloom-ink-strong);
+  border-color: var(--agyloom-chip-border);
+}
+
+.agyloom-filter-btn svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Icon-only colored Skill & MCP badges (clean, zero text clutter) */
+.agyloom-special-strip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.agyloom-special-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.14s ease, transform 0.12s ease;
+  flex-shrink: 0;
+}
+
+.agyloom-special-chip:hover {
+  transform: translateY(-0.5px);
+}
+
+.agyloom-special-chip svg {
+  width: 12.5px;
+  height: 12.5px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.agyloom-special-chip[data-kind="skill"] {
+  background: var(--agyloom-skill-bg);
+  border-color: var(--agyloom-skill-bd);
+  color: var(--agyloom-skill-fg);
+}
+
+.agyloom-special-chip[data-kind="skill"]:hover {
+  background: var(--agyloom-skill-hover);
+}
+
+.agyloom-special-chip[data-kind="mcp"] {
+  background: var(--agyloom-mcp-bg);
+  border-color: var(--agyloom-mcp-bd);
+  color: var(--agyloom-mcp-fg);
+}
+
+.agyloom-special-chip[data-kind="mcp"]:hover {
+  background: var(--agyloom-mcp-hover);
+}
+
+/* ==========================================================================
+   2. Custom AgyLoom Body + Clear Parent-Child Phase Hierarchy
+   Level 0: .agyloom-chain-root > .agyloom-header-row
+   Level 1: .agyloom-chain-body > .agyloom-phase-node (Thinking Phase or Tool Group)
+   Level 2: .agyloom-think-prose + .agyloom-phase-children (.agyloom-tool-item)
+   Level 3: .agyloom-tool-card
+   ========================================================================== */
+
+.agyloom-chain-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0 4px 12px;
+  padding: 4px 0 6px 16px;
+}
+
+/* Level 1 continuous modern gradient vertical rail (Linear/Vercel style, no horizontal dashes) */
+.agyloom-chain-body::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--agyloom-line) 14px,
+    var(--agyloom-line) calc(100% - 14px),
+    transparent 100%
+  );
+  pointer-events: none;
+  transition: background 0.2s ease;
+}
+
+.agyloom-chain-root[data-expanded="false"] > .agyloom-chain-body {
+  display: none;
+}
+
+.agyloom-chain-root[data-tools-only="1"] .agyloom-think-head,
+.agyloom-chain-root[data-tools-only="1"] .agyloom-think-prose-wrap,
+.agyloom-chain-root[data-tools-only="1"] .agyloom-think-prose,
+.agyloom-chain-root[data-tools-only="1"] .agyloom-phase-silent-head {
+  display: none;
+}
+
+.agyloom-chain-root[data-tools-only="1"] .agyloom-phase-node[data-has-tools="0"] {
+  display: none;
+}
+
+.agyloom-chain-root[data-tools-only="1"] .agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children,
+.agyloom-chain-root[data-tools-only="1"] .agyloom-phase-children {
+  margin-left: 0;
+  padding-left: 0;
+}
+
+.agyloom-chain-root[data-tools-only="1"] .agyloom-phase-children::before {
+  display: none;
+}
+
+.agyloom-phase-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agyloom-phase-silent-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--agyloom-subtle);
+  user-select: none;
+}
+
+.agyloom-phase-silent-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--agyloom-subtle);
+  opacity: 0.65;
+  margin-left: 7px;
+  margin-right: 4px;
+}
+
+.agyloom-phase-children {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 2px 0 2px 10px;
+  padding: 3px 0 3px 13px;
+}
+
+.agyloom-phase-children::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle)) 10px,
+    color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle)) calc(100% - 10px),
+    transparent 100%
+  );
+  transition: background 0.2s ease, opacity 0.2s ease;
+  pointer-events: none;
+}
+
+/* Tools dispatched after a thinking step get a deeper indented pure vertical gradient rail */
+.agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children {
+  margin: 3px 0 4px 24px;
+  padding: 3px 0 3px 14px;
+}
+
+.agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children::before {
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--agyloom-skill-muted) 42%, var(--agyloom-line)) 10px,
+    color-mix(in srgb, var(--agyloom-skill-muted) 42%, var(--agyloom-line)) calc(100% - 10px),
+    transparent 100%
+  );
+}
+
+/* Modern CSS :has() hover illumination on the active branch rail */
+.agyloom-phase-node:has(.agyloom-tool-row:hover) > .agyloom-phase-children::before {
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--agyloom-skill-muted) 78%, var(--agyloom-ink)) 10px,
+    color-mix(in srgb, var(--agyloom-mcp-muted) 70%, var(--agyloom-ink)) calc(100% - 10px),
+    transparent 100%
+  );
+}
+
+/* ==========================================================================
+   3. Rich AgyLoom Thinking Blocks ("(🧠) 已思考 X 秒 ^" + Sub-Rail Prose)
+   ========================================================================== */
+
+.agyloom-think-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 8px 3px 2px;
+  margin: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--agyloom-muted);
+  user-select: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.agyloom-think-head:hover {
+  background: var(--agyloom-row-hover);
+  color: var(--agyloom-ink);
+}
+
+.agyloom-think-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--agyloom-chip-bg);
+  border: 1px solid var(--agyloom-chip-border);
+  color: var(--agyloom-muted);
+  flex-shrink: 0;
+}
+
+.agyloom-think-icon svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agyloom-think-title {
+  font-weight: 600;
+  color: var(--agyloom-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.agyloom-think-sub {
+  font-size: 11.5px;
+  color: var(--agyloom-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.agyloom-think-chevron {
+  width: 13px;
+  height: 13px;
+  color: var(--agyloom-subtle);
+  transition: transform 0.16s ease;
+  flex-shrink: 0;
+}
+
+.agyloom-phase-node[data-think-open="1"] .agyloom-think-chevron {
+  transform: rotate(180deg);
+}
+
+.agyloom-think-prose-wrap {
+  position: relative;
+  display: none;
+  margin: 2px 0 4px 10px;
+  padding: 2px 0 4px 13px;
+}
+
+.agyloom-think-prose-wrap::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--agyloom-line) 12px,
+    var(--agyloom-line) calc(100% - 12px),
+    transparent 100%
+  );
+  transition: background 0.2s ease;
+  pointer-events: none;
+}
+
+.agyloom-phase-node:has(> .agyloom-think-head:hover) > .agyloom-think-prose-wrap::before {
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--agyloom-ink) 35%, var(--agyloom-line)) 12px,
+    color-mix(in srgb, var(--agyloom-ink) 35%, var(--agyloom-line)) calc(100% - 12px),
+    transparent 100%
+  );
+}
+
+.agyloom-phase-node[data-think-open="1"] > .agyloom-think-prose-wrap {
+  display: block;
+}
+
+.agyloom-think-prose {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 1px 4px 1px 0;
+  font-size: 13.5px;
+  line-height: 1.64;
+  color: var(--agyloom-muted);
+}
+
+/* Scrollable container when thinking prose exceeds 500 characters (~5 lines compact box) */
+.agyloom-think-prose[data-scrollable="1"] {
+  max-height: 128px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--agyloom-muted) 32%, transparent) transparent;
+}
+
+.agyloom-think-prose[data-scrollable="1"]::-webkit-scrollbar {
+  width: 5px;
+}
+
+.agyloom-think-prose[data-scrollable="1"]::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.agyloom-think-prose[data-scrollable="1"]::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--agyloom-muted) 28%, transparent);
+  border-radius: 999px;
+}
+
+.agyloom-think-prose[data-scrollable="1"]::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--agyloom-muted) 50%, transparent);
+}
+
+.agyloom-think-prose-wrap[data-scrollable="1"]::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  right: 12px;
+  bottom: 4px;
+  height: 18px;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--background, #0d0e11) 82%, transparent));
+  pointer-events: none;
+  opacity: 0.9;
+  transition: opacity 0.16s ease;
+}
+
+.agyloom-think-prose-wrap[data-at-bottom="1"]::after {
+  opacity: 0;
+}
+
+.agyloom-think-p {
+  margin: 0;
+  word-break: break-word;
+}
+
+.agyloom-think-p strong,
+.agyloom-think-li strong {
+  color: var(--agyloom-ink-strong);
+  font-weight: 600;
+}
+
+.agyloom-think-p code,
+.agyloom-think-li code {
+  font-family: var(--agyloom-mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--agyloom-code-bg);
+  color: var(--agyloom-ink);
+}
+
+.agyloom-think-heading {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--agyloom-ink-strong);
+  margin: 4px 0 0 0;
+}
+
+.agyloom-think-list {
+  margin: 2px 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.agyloom-think-li {
+  word-break: break-word;
+}
+
+/* ==========================================================================
+   4. Rich Tool Call Rows (Category Icons + Latency/Size + Detail Cards)
+   ========================================================================== */
+
+.agyloom-tool-item {
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+}
+
+.agyloom-tool-item[data-special="skill"] {
+  background: color-mix(in srgb, var(--agyloom-skill-bg) 50%, transparent);
+}
+
+.agyloom-tool-item[data-special="mcp"] {
+  background: color-mix(in srgb, var(--agyloom-mcp-bg) 50%, transparent);
+}
+
+.agyloom-tool-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px 4px 4px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--agyloom-ink);
+  cursor: default;
+  transition: background-color 0.14s ease;
+}
+
+.agyloom-tool-item[data-expandable="1"] > .agyloom-tool-row {
+  cursor: pointer;
+}
+
+.agyloom-tool-item[data-expandable="1"] > .agyloom-tool-row:hover {
+  background: var(--agyloom-row-hover);
+}
+
+.agyloom-tool-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--agyloom-chip-bg);
+  border: 1px solid var(--agyloom-card-border);
+  color: var(--agyloom-muted);
+  flex-shrink: 0;
+}
+
+.agyloom-tool-icon svg {
+  width: 12.5px;
+  height: 12.5px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agyloom-tool-item[data-special="skill"] .agyloom-tool-icon {
+  color: var(--agyloom-skill-muted);
+  border-color: var(--agyloom-skill-bd);
+  background: var(--agyloom-skill-bg);
+}
+
+.agyloom-tool-item[data-special="mcp"] .agyloom-tool-icon {
+  color: var(--agyloom-mcp-muted);
+  border-color: var(--agyloom-mcp-bd);
+  background: var(--agyloom-mcp-bg);
+}
+
+.agyloom-tool-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-family: var(--agyloom-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.agyloom-tool-badge[data-kind="skill"] {
+  color: var(--agyloom-skill-fg);
+  background: var(--agyloom-skill-bg);
+  border: 1px solid var(--agyloom-skill-bd);
+}
+
+.agyloom-tool-badge[data-kind="mcp"] {
+  color: var(--agyloom-mcp-fg);
+  background: var(--agyloom-mcp-bg);
+  border: 1px solid var(--agyloom-mcp-bd);
+}
+
+.agyloom-tool-verb {
+  font-weight: 600;
+  color: var(--agyloom-ink-strong);
+  flex-shrink: 0;
+}
+
+.agyloom-tool-target {
+  color: var(--agyloom-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.agyloom-tool-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 8px;
+  flex-shrink: 0;
+}
+
+.agyloom-tool-diff {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--agyloom-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.agyloom-diff-add { color: var(--agyloom-add); }
+.agyloom-diff-del { color: var(--agyloom-del); }
+
+.agyloom-tool-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--agyloom-pill-bg);
+  color: var(--agyloom-muted);
+  font-family: var(--agyloom-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.agyloom-tool-pill[data-tone="ok"] {
+  color: var(--agyloom-ok-fg);
+  background: var(--agyloom-ok-bg);
+}
+
+.agyloom-tool-pill[data-tone="err"] {
+  color: var(--agyloom-err-fg);
+  background: var(--agyloom-err-bg);
+}
+
+.agyloom-tool-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #3b82f6;
+  flex-shrink: 0;
+  animation: agyloom-pulse-dot 1.2s ease-in-out infinite;
+}
+
+@keyframes agyloom-pulse-dot {
+  0%, 100% { opacity: 0.35; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.agyloom-tool-chevron {
+  width: 13px;
+  height: 13px;
+  color: var(--agyloom-subtle);
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.agyloom-tool-item[data-card-open="1"] .agyloom-tool-chevron {
+  transform: rotate(180deg);
+}
+
+/* Structured minimalist detail card */
+.agyloom-tool-card {
+  display: none;
+  margin: 4px 6px 8px 30px;
+  border-radius: 10px;
+  background: var(--agyloom-card-bg);
+  border: 1px solid var(--agyloom-card-border);
+  font-family: var(--agyloom-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--agyloom-ink);
+  overflow: hidden;
+}
+
+.agyloom-tool-item[data-card-open="1"] > .agyloom-tool-card {
+  display: block;
+}
+
+.agyloom-card-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--agyloom-card-head);
+  border-bottom: 1px solid var(--agyloom-card-border);
+  font-size: 11px;
+  color: var(--agyloom-muted);
+}
+
+.agyloom-card-body {
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px 12px;
+}
+
+.agyloom-card-section {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agyloom-card-section + .agyloom-card-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--agyloom-line);
+  color: var(--agyloom-muted);
+}
+
+@keyframes agyloom-soft-focus {
+  0% { box-shadow: 0 0 0 2px var(--agyloom-mcp-bd); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+[data-agyloom-pulse="1"] {
+  animation: agyloom-soft-focus 1.1s ease-out;
+}
+
+/* ==========================================================================
+   5. Smooth Uniform-Speed Streaming Reveal
+   ========================================================================== */
+
+[data-agyloom-reveal="pending"],
+[data-agyloom-step-pending="1"] {
+  display: none !important;
+}
+
+@keyframes agyloom-block-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+[data-agyloom-reveal="visible"] {
+  animation: agyloom-block-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes agyloom-step-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+[data-agyloom-enter="1"] {
+  animation: agyloom-step-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "host": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/mcp-entry.mjs"
+      ],
+      "env": {
+        "AGY_LOOM_PLUGIN_DATA": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "agy-loom",
+  "version": "1.0.0",
+  "description": "Zero-dependency Antigravity UI plugin that weaves thinking phases, tool calls, Skill/MCP badges, smooth streaming reveal, and a right-sidebar control panel without touching app.asar.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sennlyn/agy-loom.git"
+  },
+  "keywords": [
+    "antigravity",
+    "agy",
+    "plugin",
+    "cdp",
+    "thinking-chain",
+    "ui-enhancement"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "install-plugin": "bash ./install-plugin.sh",
+    "start": "node ./injector.mjs",
+    "cleanup": "node ./injector.mjs --cleanup"
+  }
+}
