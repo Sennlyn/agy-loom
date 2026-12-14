@@ -7,6 +7,7 @@ import { Response, SidecarApp } from 'sidecar_sdk';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
 const STATE_PATH = path.join(PLUGIN_ROOT, 'runtime-state.json');
+
 const PORT_CANDIDATES = [
   process.env.AGY_BROWSER_ACTIVE_PORT_FILE,
   path.join(os.homedir(), 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort'),
@@ -191,7 +192,12 @@ async function runUiAction(action) {
 const app = new SidecarApp();
 
 app.page('/', async () => {
-  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const rawHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const cssVer = Math.floor(fs.statSync(path.join(__dirname, 'styles.css')).mtimeMs);
+  const jsVer = Math.floor(fs.statSync(path.join(__dirname, 'app.js')).mtimeMs);
+  const html = rawHtml
+    .replace('href="/styles.css"', `href="/styles.css?v=${cssVer}"`)
+    .replace('src="/app.js"', `src="/app.js?v=${jsVer}"`);
   return new Response(html, { contentType: 'text/html; charset=utf-8', headers: NO_STORE_HEADERS });
 });
 

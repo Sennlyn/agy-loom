@@ -3,7 +3,6 @@
 
   const state = {
     tab: 'controls',
-    loading: true,
     busy: false,
     config: {
       enabled: true,
@@ -36,7 +35,6 @@
     } catch (_) {
       state.cdpConnected = false;
     } finally {
-      state.loading = false;
       render();
     }
   }
@@ -69,7 +67,7 @@
     }
   }
 
-  function escapeHtml(str) {
+  function esc(str) {
     return String(str ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -77,203 +75,191 @@
       .replace(/"/g, '&quot;');
   }
 
-  function renderControlsTab() {
+  function renderControls() {
     const cfg = state.config;
     const live = state.live || {};
-    const turns = live.chains ?? live.responses ?? 0;
+    const turns = live.chains ?? 0;
     const tools = live.totalTools ?? 0;
-    const skills = live.skills ? live.skills.length : 0;
-    const mcps = live.mcps ? live.mcps.length : 0;
 
     return `
-      <div class="card">
-        <div class="card-title-row">
-          <div>
-            <div class="card-title">思考链渲染模式</div>
-            <div class="card-sub">一键在 AgyLoom 增强视图与 Antigravity 原生视图间切换</div>
-          </div>
+      <div class="loom-section">
+        <div class="loom-section-label">界面模式</div>
+        <div class="loom-segmented">
+          <button type="button" class="loom-seg-btn" data-mode="enhanced" data-selected="${cfg.enabled ? '1' : '0'}">AgyLoom 增强</button>
+          <button type="button" class="loom-seg-btn" data-mode="official" data-selected="${!cfg.enabled ? '1' : '0'}">官方原生</button>
         </div>
-        <div class="mode-switch-group">
-          <button type="button" class="mode-choice" data-action="set-mode" data-val="enhanced" data-selected="${cfg.enabled ? '1' : '0'}">
-            <span class="mode-choice-name">AgyLoom 增强</span>
-            <span class="mode-choice-desc">树形结构 · 图标徽章 · 匀速流式</span>
-          </button>
-          <button type="button" class="mode-choice" data-action="set-mode" data-val="official" data-selected="${!cfg.enabled ? '1' : '0'}">
-            <span class="mode-choice-name">官方原生模式</span>
-            <span class="mode-choice-desc">完全复原官方折叠与原生布局</span>
-          </button>
+        <div class="loom-summary-line">
+          <span>${cfg.enabled ? '当前显示结构化思考链与工具树' : '已切换为官方原生界面'}</span>
+          <span class="loom-summary-nums">${turns} 轮 · ${tools} 工具</span>
         </div>
       </div>
 
-      <div class="metrics-grid">
-        <div class="metric-box">
-          <span class="metric-label">接管响应轮次</span>
-          <span class="metric-val" data-tone="green">${turns}</span>
-        </div>
-        <div class="metric-box">
-          <span class="metric-label">累计工具调用</span>
-          <span class="metric-val">${tools}</span>
-        </div>
-        <div class="metric-box">
-          <span class="metric-label">Skill 命中</span>
-          <span class="metric-val" data-tone="skill">${skills}</span>
-        </div>
-        <div class="metric-box">
-          <span class="metric-label">MCP 命中</span>
-          <span class="metric-val" data-tone="mcp">${mcps}</span>
+      <div class="loom-section">
+        <div class="loom-section-label">偏好设置</div>
+        <div class="loom-group">
+          <div class="loom-row">
+            <div class="loom-row-meta">
+              <span class="loom-row-title">匀速流式吐字</span>
+              <span class="loom-row-desc">图标先出，思考、工具行与回复同步匀速展开</span>
+            </div>
+            <button type="button" class="loom-switch" data-setting="smoothStream" data-on="${cfg.smoothStream ? '1' : '0'}" aria-label="匀速流式吐字"></button>
+          </div>
+          <div class="loom-row">
+            <div class="loom-row-meta">
+              <span class="loom-row-title">思考链默认展开</span>
+              <span class="loom-row-desc">超过 500 字自动收拢为独立滚轮视口</span>
+            </div>
+            <button type="button" class="loom-switch" data-setting="defaultExpanded" data-on="${cfg.defaultExpanded ? '1' : '0'}" aria-label="思考链默认展开"></button>
+          </div>
+          <div class="loom-row">
+            <div class="loom-row-meta">
+              <span class="loom-row-title">Skill / MCP 徽章</span>
+              <span class="loom-row-desc">顶栏显示快捷图标，点击定位对应工具行</span>
+            </div>
+            <button type="button" class="loom-switch" data-setting="showSpecialBadges" data-on="${cfg.showSpecialBadges ? '1' : '0'}" aria-label="Skill 和 MCP 徽章"></button>
+          </div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-title-row">
-          <div class="card-title">交互与展示选项</div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <span class="setting-name">匀速流式吐字与平滑滚动</span>
-            <span class="setting-desc">按固定速率平滑展示推理文本与回复内容</span>
-          </div>
-          <button type="button" class="toggle-switch" data-setting="smoothStream" data-on="${cfg.smoothStream ? '1' : '0'}" aria-label="匀速流式输出"></button>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <span class="setting-name">思考链默认展开</span>
-            <span class="setting-desc">完成后保持展开状态，避免页面反复跳动</span>
-          </div>
-          <button type="button" class="toggle-switch" data-setting="defaultExpanded" data-on="${cfg.defaultExpanded ? '1' : '0'}" aria-label="思考链默认展开"></button>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <span class="setting-name">顶部 Skill / MCP 彩色图标</span>
-            <span class="setting-desc">在思考链标题栏展示 Skill 与 MCP 快捷跳转图标</span>
-          </div>
-          <button type="button" class="toggle-switch" data-setting="showSpecialBadges" data-on="${cfg.showSpecialBadges ? '1' : '0'}" aria-label="Skill 和 MCP 图标"></button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title-row">
-          <div class="card-title">快捷操作</div>
-        </div>
-        <div class="actions-row">
-          <button type="button" class="action-btn" data-cmd="expand_all">全部展开思考链</button>
-          <button type="button" class="action-btn" data-cmd="collapse_all">全部收起思考链</button>
-          <button type="button" class="action-btn" data-cmd="toggle_tools_only">切换仅看工具</button>
-          <button type="button" class="action-btn" data-cmd="sync_now">立即同步视图</button>
+      <div class="loom-section">
+        <div class="loom-section-label">快捷操作</div>
+        <div class="loom-actions">
+          <button type="button" class="loom-action-btn" data-cmd="expand_all">全部展开</button>
+          <button type="button" class="loom-action-btn" data-cmd="collapse_all">全部收起</button>
+          <button type="button" class="loom-action-btn" data-cmd="toggle_tools_only">仅看工具</button>
+          <button type="button" class="loom-action-btn" data-cmd="sync_now">同步视图</button>
         </div>
       </div>
     `;
   }
 
-  function renderInsightsTab() {
+  function renderInsights() {
     const live = state.live || {};
     const skills = Array.isArray(live.skills) ? live.skills : [];
     const mcps = Array.isArray(live.mcps) ? live.mcps : [];
+    const turns = live.chains ?? live.responses ?? 0;
+    const tools = live.totalTools ?? 0;
 
     return `
-      <div class="card">
-        <div class="card-title-row">
-          <div class="card-title">本对话 Skill 调用</div>
-          <span class="card-sub">${skills.length} 项</span>
+      <div class="loom-stats-strip">
+        <div class="loom-stat-cell">
+          <span class="loom-stat-num">${turns}</span>
+          <span class="loom-stat-name">响应轮次</span>
         </div>
-        ${skills.length
-          ? `<div class="pill-list">${skills.map(s => `<span class="insight-pill" data-kind="skill">✦ ${escapeHtml(s)}</span>`).join('')}</div>`
-          : '<div class="empty-hint">当前可见响应中暂无 Skill 调用。</div>'}
+        <div class="loom-stat-cell">
+          <span class="loom-stat-num">${tools}</span>
+          <span class="loom-stat-name">工具调用</span>
+        </div>
+        <div class="loom-stat-cell">
+          <span class="loom-stat-num" data-tone="skill">${skills.length}</span>
+          <span class="loom-stat-name">Skill</span>
+        </div>
+        <div class="loom-stat-cell">
+          <span class="loom-stat-num" data-tone="mcp">${mcps.length}</span>
+          <span class="loom-stat-name">MCP</span>
+        </div>
       </div>
 
-      <div class="card">
-        <div class="card-title-row">
-          <div class="card-title">本对话 MCP 工具调用</div>
-          <span class="card-sub">${mcps.length} 项</span>
+      <div class="loom-section">
+        <div class="loom-section-label">Skill 调用 (${skills.length})</div>
+        <div class="loom-group">
+          ${skills.length
+            ? `<div class="loom-chips">${skills.map(s => `<span class="loom-chip" data-kind="skill">✦ ${esc(s)}</span>`).join('')}</div>`
+            : '<div class="loom-empty">当前对话暂无 Skill 调用</div>'}
         </div>
-        ${mcps.length
-          ? `<div class="pill-list">${mcps.map(m => `<span class="insight-pill" data-kind="mcp">⚡ ${escapeHtml(m)}</span>`).join('')}</div>`
-          : '<div class="empty-hint">当前可见响应中暂无 MCP 调用。</div>'}
       </div>
 
-      <div class="card">
-        <div class="card-title-row">
-          <div class="card-title">运行时诊断</div>
+      <div class="loom-section">
+        <div class="loom-section-label">MCP 工具 (${mcps.length})</div>
+        <div class="loom-group">
+          ${mcps.length
+            ? `<div class="loom-chips">${mcps.map(m => `<span class="loom-chip" data-kind="mcp">⚡ ${esc(m)}</span>`).join('')}</div>`
+            : '<div class="loom-empty">当前对话暂无 MCP 调用</div>'}
         </div>
-        <div class="setting-row">
-          <span class="setting-name">主窗口注入状态</span>
-          <span class="card-sub">${live.injected ? `已就绪 (${escapeHtml(live.version || 'v3')})` : '未检测到注入'}</span>
-        </div>
-        <div class="setting-row">
-          <span class="setting-name">CDP 调试通道</span>
-          <span class="card-sub">${state.cdpConnected ? '已连接' : '未连接'}</span>
+      </div>
+
+      <div class="loom-section">
+        <div class="loom-section-label">运行状态</div>
+        <div class="loom-group">
+          <div class="loom-row">
+            <span class="loom-row-title">注入引擎</span>
+            <span class="loom-row-desc">${live.injected ? `已就绪 · v${esc(live.version || '1.0')}` : '等待连接'}</span>
+          </div>
+          <div class="loom-row">
+            <span class="loom-row-title">CDP 通道</span>
+            <span class="loom-row-desc">${state.cdpConnected ? '已连接' : '未连接'}</span>
+          </div>
         </div>
       </div>
     `;
   }
 
-  function renderModulesTab() {
+  function renderModules() {
     return `
-      <div class="card">
-        <div class="card-title-row">
-          <div>
-            <div class="card-title">插件功能模块目录</div>
-            <div class="card-sub">后续新功能会以独立模块卡片形式上架到这里</div>
+      <div class="loom-section">
+        <div class="loom-section-label">已挂载能力</div>
+        <div class="loom-group">
+          <div class="loom-row">
+            <div class="loom-row-meta">
+              <span class="loom-row-title">结构化思考链重绘</span>
+              <span class="loom-row-desc">多级竖线导轨、长思考滚轮视口、工具详情卡</span>
+            </div>
+            <span class="loom-tag" data-live="${state.config.enabled ? '1' : '0'}">${state.config.enabled ? '运行中' : '原生模式'}</span>
           </div>
-        </div>
-
-        <div class="module-item">
-          <div class="setting-info">
-            <span class="setting-name">AgyLoom 思考链重绘引擎</span>
-            <span class="setting-desc">父子阶段归纳、工具高对比卡片、匀速流式输出</span>
+          <div class="loom-row">
+            <div class="loom-row-meta">
+              <span class="loom-row-title">统一编排流式引擎</span>
+              <span class="loom-row-desc">图标先出后吐字、按字数动态匀速输出</span>
+            </div>
+            <span class="loom-tag" data-live="${state.config.smoothStream ? '1' : '0'}">${state.config.smoothStream ? '已启用' : '已关闭'}</span>
           </div>
-          <span class="module-tag" data-live="1">${state.config.enabled ? '运行中' : '已切换原生'}</span>
-        </div>
-
-        <div class="module-item">
-          <div class="setting-info">
-            <span class="setting-name">右侧边栏控制中心</span>
-            <span class="setting-desc">样式切换、行为开关与 Skill/MCP 实时洞察</span>
+          <div class="loom-row">
+            <div class="loom-row-meta">
+              <span class="loom-row-title">可扩展功能槽位</span>
+              <span class="loom-row-desc">后续新能力将作为独立模块卡片接入此处</span>
+            </div>
+            <span class="loom-tag">预留</span>
           </div>
-          <span class="module-tag" data-live="1">已挂载</span>
-        </div>
-
-        <div class="module-item">
-          <div class="setting-info">
-            <span class="setting-name">更多可扩展增强模块</span>
-            <span class="setting-desc">预留槽位：思考链导出、自定义规则、快捷键面板等</span>
-          </div>
-          <span class="module-tag">待扩展</span>
         </div>
       </div>
     `;
   }
 
   function render() {
-    const liveTitle = state.live?.title ? state.live.title.replace(/\s*-\s*Antigravity$/, '') : 'Antigravity 工作区';
-    const active = state.config.enabled;
+    const rawTitle = state.live?.title ? state.live.title.replace(/\s*-\s*Antigravity$/, '') : 'Antigravity';
+    const enabled = state.config.enabled;
 
     root.innerHTML = `
-      <div class="panel-shell">
-        <div class="top-bar">
-          <div class="top-bar-title-wrap">
-            <div class="top-bar-title">AgyLoom</div>
-            <div class="top-bar-sub" title="${escapeHtml(liveTitle)}">${escapeHtml(liveTitle)}</div>
-          </div>
-          <div class="top-bar-actions">
-            <span class="status-badge" data-active="${active ? '1' : '0'}">
-              <span class="status-dot"></span>
-              <span>${active ? 'AgyLoom 生效中' : '官方原生'}</span>
+      <div class="loom-shell">
+        <div class="loom-header">
+          <div class="loom-brand">
+            <span class="loom-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M5 7h14M5 12h14M5 17h14" opacity="0.5"/>
+                <path d="M9 4v16M15 4v16"/>
+              </svg>
             </span>
-            <button type="button" class="icon-btn" id="btn-refresh" title="刷新状态">↻</button>
+            <div class="loom-brand-text">
+              <span class="loom-title">AgyLoom</span>
+              <span class="loom-sub" title="${esc(rawTitle)}">${esc(rawTitle)}</span>
+            </div>
+          </div>
+          <div class="loom-header-right">
+            <span class="loom-pill" data-on="${enabled ? '1' : '0'}">
+              <span class="loom-pill-dot"></span>
+              <span>${enabled ? '增强中' : '原生'}</span>
+            </span>
+            <button type="button" class="loom-icon-btn" id="btn-refresh" title="刷新状态">↻</button>
           </div>
         </div>
 
-        <div class="tabs-row">
-          <button type="button" class="tab-btn" data-tab="controls" data-selected="${state.tab === 'controls' ? '1' : '0'}">控制中心</button>
-          <button type="button" class="tab-btn" data-tab="insights" data-selected="${state.tab === 'insights' ? '1' : '0'}">本轮洞察</button>
-          <button type="button" class="tab-btn" data-tab="modules" data-selected="${state.tab === 'modules' ? '1' : '0'}">扩展功能</button>
-        </div>
+        <nav class="loom-nav">
+          <button type="button" class="loom-nav-btn" data-tab="controls" data-active="${state.tab === 'controls' ? '1' : '0'}">控制</button>
+          <button type="button" class="loom-nav-btn" data-tab="insights" data-active="${state.tab === 'insights' ? '1' : '0'}">洞察</button>
+          <button type="button" class="loom-nav-btn" data-tab="modules" data-active="${state.tab === 'modules' ? '1' : '0'}">模块</button>
+        </nav>
 
-        ${state.tab === 'controls' ? renderControlsTab() : state.tab === 'insights' ? renderInsightsTab() : renderModulesTab()}
+        ${state.tab === 'controls' ? renderControls() : state.tab === 'insights' ? renderInsights() : renderModules()}
       </div>
     `;
   }
@@ -286,10 +272,9 @@
       return;
     }
 
-    const modeBtn = ev.target.closest('[data-action="set-mode"]');
+    const modeBtn = ev.target.closest('[data-mode]');
     if (modeBtn) {
-      const nextEnabled = modeBtn.getAttribute('data-val') === 'enhanced';
-      updateConfig({ enabled: nextEnabled });
+      updateConfig({ enabled: modeBtn.getAttribute('data-mode') === 'enhanced' });
       return;
     }
 

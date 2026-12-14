@@ -838,9 +838,119 @@
   const persistentTurnStore = window.__agyLoomTurnStore || (window.__agyLoomTurnStore = new Map());
   const customThinkQueue = [];
   const customStepQueue = [];
+  const rowLabelQueue = [];
+  const rowRevealStates = new WeakMap();
   const queuedCustomSteps = new WeakSet();
   const phaseStartTimes = new Map();
   let lastCustomStepRevealTs = 0;
+
+  function applyRowSegments(segments, shownCount) {
+    let rem = Math.max(0, shownCount);
+    for (const seg of segments) {
+      if (!seg?.el) continue;
+      const full = seg.fullText || '';
+      const take = Math.min(full.length, rem);
+      const nextSlice = take === full.length ? full : full.slice(0, take);
+      if (seg.el.textContent !== nextSlice) seg.el.textContent = nextSlice;
+      rem = Math.max(0, rem - full.length);
+    }
+  }
+
+  function finishRowReveal(st) {
+    if (!st) return;
+    st.inQueue = false;
+    const total = st.segments.reduce((acc, s) => acc + (s.fullText?.length || 0), 0);
+    st.shown = total;
+    applyRowSegments(st.segments, total);
+    for (const m of st.metaEls) {
+      if (m && m.isConnected) {
+        m.classList.remove('agyloom-meta-pending');
+        m.classList.add('agyloom-meta-ready');
+      }
+    }
+  }
+
+  function triggerIconPop(iconEl) {
+    if (!iconEl || !iconEl.isConnected) return;
+    iconEl.classList.remove('agyloom-icon-pop');
+    void iconEl.offsetWidth;
+    iconEl.classList.add('agyloom-icon-pop');
+    setTimeout(() => iconEl.classList.remove('agyloom-icon-pop'), 320);
+  }
+
+  function syncOrAnimateRowLabel(hostEl, iconEl, segments, metaEls, shouldAnimate) {
+    const total = segments.reduce((acc, s) => acc + (s.fullText?.length || 0), 0);
+    let st = rowRevealStates.get(hostEl);
+
+    if (!loomConfig.smoothStream || (!shouldAnimate && (!st || !st.inQueue))) {
+      if (st) {
+        st.segments = segments;
+        st.metaEls = metaEls;
+        finishRowReveal(st);
+      } else {
+        applyRowSegments(segments, total);
+        for (const m of metaEls) {
+          if (m) m.classList.remove('agyloom-meta-pending');
+        }
+      }
+      return;
+    }
+
+    const combinedNew = segments.map(s => s.fullText || '').join('');
+    if (!st) {
+      const isHiddenPending = hostEl.hasAttribute('data-agyloom-step-pending');
+      st = {
+        hostEl,
+        iconEl,
+        segments,
+        metaEls,
+        shown: 0,
+        budget: 0,
+        combinedTarget: combinedNew,
+        startAt: isHiddenPending ? Number.MAX_SAFE_INTEGER : performance.now() + 95,
+        inQueue: true
+      };
+      rowRevealStates.set(hostEl, st);
+      if (!isHiddenPending) triggerIconPop(iconEl);
+      for (const m of metaEls) {
+        if (m) {
+          m.classList.remove('agyloom-meta-ready');
+          m.classList.add('agyloom-meta-pending');
+        }
+      }
+      applyRowSegments(segments, 0);
+      rowLabelQueue.push(st);
+      ensureStreamTicker();
+      return;
+    }
+
+    // Existing row updated (e.g. timer tick or running -> finished): preserve typed prefix
+    const prevSlice = (st.combinedTarget || '').slice(0, st.shown);
+    let common = 0;
+    const maxLen = Math.min(prevSlice.length, combinedNew.length);
+    while (common < maxLen && prevSlice.charCodeAt(common) === combinedNew.charCodeAt(common)) {
+      common++;
+    }
+    st.segments = segments;
+    st.metaEls = metaEls;
+    st.combinedTarget = combinedNew;
+
+    if (!st.inQueue) {
+      if (combinedNew.length > common && (combinedNew.length - common) > 4 && shouldAnimate) {
+        st.shown = common;
+        st.startAt = performance.now() + 20;
+        st.inQueue = true;
+        applyRowSegments(segments, st.shown);
+        rowLabelQueue.push(st);
+        ensureStreamTicker();
+      } else {
+        finishRowReveal(st);
+      }
+    } else {
+      st.shown = Math.min(st.shown, common);
+      applyRowSegments(segments, st.shown);
+    }
+  }
 
   function extractLatestThinkTopic(text) {
     if (!text) return '';
@@ -991,15 +1101,17 @@
   }
 
   function renderToolItemNode(item, ts, shouldAnimateNew, parentEl) {
+    let isNewToolEl = false;
     let itemEl = ts.bodyEls.get(item.id);
     if (!itemEl) {
+      isNewToolEl = true;
       itemEl = document.createElement('div');
       itemEl.className = 'agyloom-tool-item';
       itemEl.setAttribute('data-agyloom-owned', '1');
       ts.bodyEls.set(item.id, itemEl);
       parentEl.appendChild(itemEl);
 
-      if (shouldAnimateNew && !queuedCustomSteps.has(itemEl)) {
+      if (shouldAnimateNew && loomConfig.smoothStream && !queuedCustomSteps.has(itemEl)) {
         queuedCustomSteps.add(itemEl);
         const now = performance.now();
         if (customStepQueue.length > 0 || (now - lastCustomStepRevealTs < 135)) {
@@ -1062,20 +1174,24 @@
       if (item.isRunning) itemEl.setAttribute('data-running', '1');
       else itemEl.removeAttribute('data-running');
 
+      const labelSegments = [];
+      const metaNodes = [];
+
       if (!(item.special === 'mcp' && !item.isRunning)) {
         const verbEl = document.createElement('span');
         verbEl.className = item.isRunning ? 'agyloom-tool-verb agyloom-shimmer-text' : 'agyloom-tool-verb';
-        verbEl.textContent = item.verb;
         rowBtn.appendChild(verbEl);
+        labelSegments.push({ el: verbEl, fullText: item.verb });
       }
 
       const targetEl = document.createElement('span');
       targetEl.className = item.isRunning ? 'agyloom-tool-target agyloom-shimmer-text' : 'agyloom-tool-target';
-      targetEl.textContent = item.target;
       rowBtn.appendChild(targetEl);
+      labelSegments.push({ el: targetEl, fullText: item.target });
 
       const rightWrap = document.createElement('span');
       rightWrap.className = 'agyloom-tool-meta-right';
+      metaNodes.push(rightWrap);
 
       if (item.diffStats && (item.diffStats.add > 0 || item.diffStats.del > 0)) {
         const diffEl = document.createElement('span');
@@ -1120,6 +1236,8 @@
 
       if (rightWrap.childNodes.length > 0) rowBtn.appendChild(rightWrap);
       itemEl.appendChild(rowBtn);
+
+      syncOrAnimateRowLabel(itemEl, iconBox, labelSegments, metaNodes, shouldAnimateNew && isNewToolEl);
 
       if (hasCard) {
         const card = document.createElement('div');
@@ -1399,10 +1517,12 @@
 
     for (const phase of model.phases) {
       validIds.add(phase.id);
+      let isNewPhaseEl = false;
       let phaseEl = ts.bodyEls.get(phase.id);
       let childrenEl;
 
       if (!phaseEl) {
+        isNewPhaseEl = true;
         phaseEl = document.createElement('div');
         phaseEl.className = 'agyloom-phase-node';
         phaseEl.setAttribute('data-agyloom-owned', '1');
@@ -1504,12 +1624,19 @@
         subParts.push(`${phase.thinkingText.length} 字`);
         const subText = subParts.join(' · ');
 
+        const iconWrap = phaseEl.querySelector(':scope > .agyloom-think-head > .agyloom-think-icon');
         const titleSpan = phaseEl.querySelector(':scope > .agyloom-think-head > .agyloom-think-title');
         const subSpan = phaseEl.querySelector(':scope > .agyloom-think-head > .agyloom-think-sub');
         if (titleSpan) {
-          if (titleSpan.textContent !== thinkLabel) titleSpan.textContent = thinkLabel;
           if (phase.isStreaming) titleSpan.classList.add('agyloom-shimmer-text');
           else titleSpan.classList.remove('agyloom-shimmer-text');
+          syncOrAnimateRowLabel(
+            phaseEl,
+            iconWrap,
+            [{ el: titleSpan, fullText: thinkLabel }],
+            subSpan ? [subSpan] : [],
+            shouldAnimateNew && isNewPhaseEl
+          );
         }
         if (subSpan && subSpan.textContent !== subText) subSpan.textContent = subText;
 
@@ -1967,6 +2094,41 @@
         nextStep.removeAttribute('data-agyloom-step-pending');
         nextStep.setAttribute('data-agyloom-enter', '1');
         setTimeout(() => nextStep.removeAttribute('data-agyloom-enter'), 260);
+        const rst = rowRevealStates.get(nextStep);
+        if (rst) {
+          triggerIconPop(rst.iconEl);
+          rst.startAt = performance.now() + 95;
+        }
+      }
+    }
+
+    for (let i = rowLabelQueue.length - 1; i >= 0; i--) {
+      const st = rowLabelQueue[i];
+      if (!st.hostEl.isConnected) {
+        st.inQueue = false;
+        rowLabelQueue.splice(i, 1);
+        continue;
+      }
+      if (performance.now() < st.startAt) continue;
+
+      const total = st.combinedTarget.length;
+      if (st.shown >= total) {
+        finishRowReveal(st);
+        rowLabelQueue.splice(i, 1);
+        continue;
+      }
+
+      const rate = Math.max(58, Math.min(125, 58 + total * 0.85));
+      st.budget += (rate * dt) / 1000;
+      const emit = Math.floor(st.budget);
+      if (emit > 0) {
+        st.budget -= emit;
+        st.shown = advanceByCodePoints(st.combinedTarget, st.shown, emit);
+        applyRowSegments(st.segments, st.shown);
+        if (st.shown >= total) {
+          finishRowReveal(st);
+          rowLabelQueue.splice(i, 1);
+        }
       }
     }
 
@@ -2078,7 +2240,7 @@
 
     const stillScrolling = smoothScrollStep(dt);
 
-    if (textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0 || stillScrolling) {
+    if (textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0 || rowLabelQueue.length > 0 || stillScrolling) {
       streamRafId = requestAnimationFrame(streamTick);
     } else {
       lastStreamTs = 0;
@@ -2105,6 +2267,10 @@
     while (customStepQueue.length > 0) {
       const s = customStepQueue.shift();
       s.removeAttribute('data-agyloom-step-pending');
+    }
+    while (rowLabelQueue.length > 0) {
+      const st = rowLabelQueue.shift();
+      finishRowReveal(st);
     }
     while (customThinkQueue.length > 0) {
       const t = customThinkQueue.shift();

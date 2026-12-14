@@ -1053,3 +1053,25 @@
   animation: agyloom-step-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes agyloom-icon-pop {
+  0% { opacity: 0; transform: scale(0.56); filter: blur(1px); }
+  62% { opacity: 1; transform: scale(1.09); filter: blur(0); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+.agyloom-icon-pop {
+  animation: agyloom-icon-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: center;
+}
+
+.agyloom-meta-pending {
+  opacity: 0 !important;
+  transform: translateX(-3px);
+}
+
+.agyloom-meta-ready {
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
