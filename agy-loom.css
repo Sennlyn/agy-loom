@@ -7,6 +7,7 @@
    ========================================================================== */
 
 :root {
+  --agyloom-surface: #ffffff;
   --agyloom-ink: #1e293b;
   --agyloom-ink-strong: #0f172a;
   --agyloom-muted: #64748b;
@@ -48,6 +49,7 @@
 }
 
 :root[data-agyloom-theme="dark"] {
+  --agyloom-surface: #13151a;
   --agyloom-ink: #e2e8f0;
   --agyloom-ink-strong: #f8fafc;
   --agyloom-muted: #94a3b8;
@@ -117,7 +119,7 @@
   position: sticky;
   top: 0;
   z-index: 6;
-  background: color-mix(in srgb, var(--background, #ffffff) 97%, transparent);
+  background: color-mix(in srgb, var(--agyloom-surface, var(--background, #ffffff)) 97%, transparent);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid color-mix(in srgb, var(--agyloom-line) 70%, transparent);
@@ -729,7 +731,7 @@
   right: 12px;
   bottom: 4px;
   height: 18px;
-  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--background, #0d0e11) 82%, transparent));
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--agyloom-surface, var(--background, #ffffff)) 85%, transparent));
   pointer-events: none;
   opacity: 0.9;
   transition: opacity 0.16s ease;
