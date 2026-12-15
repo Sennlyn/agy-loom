@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-15
+
+### Fixed
+- Fixed light-mode contrast regression in `agy-loom.js` (`syncTheme()` now probes ancestors/containers for an opaque background with `alpha >= 0.85` instead of treating transparent `rgba(0, 0, 0, 0)` on `document.body` as dark mode, and watches `style` mutations + cleans up `--agyloom-surface` in `destroy()`).
+- Fixed sticky header and long-thinking bottom scroll-fade backgrounds in `agy-loom.css` to use theme-aware `--agyloom-surface` (`#ffffff` in light mode, `#13151a` in dark mode) instead of mismatched `--background` fallbacks.
+
+### Changed
+- Bumped `package.json`, `plugin.json`, and `mcp-entry.mjs` fallback version to `0.1.1` and updated release archive examples in `README.md` and `README_zh.md`.
+
 ## [0.1.0-a] - 2026-12-15
 
 ### Added
