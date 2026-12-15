@@ -1792,7 +1792,7 @@
 
     return {
       injected: true,
-      version: '3.5.0',
+      version: '0.1.2',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -2554,7 +2554,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '3.5.0',
+    version: '0.1.2',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
