@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0-a] - 2026-12-15
+
+### Added
+- Initial public alpha release of **AgyLoom** zero-dependency Antigravity UI plugin.
+- Two-row sticky header with category summaries, `[≡]` Tools-Only filter, and `Skill`/`MCP` quick-jump badges.
+- Multi-level vertical guide rails for structured thinking chains, compact long-thought viewports, and child tool-call trees.
+- Length-adaptive `requestAnimationFrame` smooth streaming reveal without scroll hijacking.
+- Right Sidebar Control Center (`Sidecar`) for live AgyLoom / Official UI switching and telemetry insights.
+- Zero-tool MCP stdio host (`mcp-entry.mjs`) supervising `injector.mjs` via local CDP without modifying `app.asar`.
+- Bilingual documentation (`README.md` and `README_zh.md`), `CONTRIBUTING.md`, GitHub Actions CI & automated release packaging, and Issue/PR templates.
+- `--uninstall`, `--help`, and `Node.js >= 22.0.0` preflight checks in `install-plugin.sh`.
+
+### Fixed
+- Fixed broken `built--ins` HTML badge markup in `README.md`.
+- Guarded against unexpanded `${PLUGIN_DATA}` placeholder strings in `mcp-entry.mjs` and synced fallback version to `0.1.0-a`.
+- Fixed cross-platform fallback in `injector.mjs` `resolvePortFile()` when `DevToolsActivePort` does not exist yet at startup, and guarded `fs.watch` when the port directory is missing.
+- Aligned `package.json` and `plugin.json` versions to `0.1.0-a`.
