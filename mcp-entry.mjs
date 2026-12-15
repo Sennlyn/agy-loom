@@ -31,7 +31,7 @@ function readPluginVersion() {
       return parsed.version.trim();
     }
   } catch (_) {}
-  return '1.0.0';
+  return '0.1.0-a';
 }
 
 function writeJsonRpcResponse(payload, mode = 'line') {
@@ -122,7 +122,8 @@ let restartTimer = null;
 
 function spawnInjector() {
   if (shuttingDown || child) return;
-  const dataDir = String(process.env.AGY_LOOM_PLUGIN_DATA || '').trim();
+  const rawDataDir = String(process.env.AGY_LOOM_PLUGIN_DATA || '').trim();
+  const dataDir = rawDataDir && !/^\$\{[^}]+\}$/.test(rawDataDir) ? rawDataDir : '';
   const env = { ...process.env };
   if (dataDir) {
     env.AGYLOOM_PID_FILE = path.join(dataDir, 'injector.pid');
