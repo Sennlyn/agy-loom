@@ -72,11 +72,11 @@ Antigravity IDE (--remote-debugging-port)
 
 ### Option 1: Install from Release Archive
 
-1. Download `agy-loom-v0.1.0-a.tar.gz` (or `.zip`) from [Releases](https://github.com/Sennlyn/agy-loom/releases).
+1. Download `agy-loom-v0.1.1.tar.gz` (or `.zip`) from [Releases](https://github.com/Sennlyn/agy-loom/releases).
 2. Extract and run the installer:
 
 ```bash
-tar -xzf agy-loom-v0.1.0-a.tar.gz
+tar -xzf agy-loom-v0.1.1.tar.gz
 cd agy-loom
 ./install-plugin.sh
 ```
