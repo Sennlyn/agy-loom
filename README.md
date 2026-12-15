@@ -9,10 +9,15 @@
 </p>
 
 <p align="center">
-  <img alt="Zero Dependencies" src="https://img.shields.io/badge/dependencies-0%20(Node%20built--ins)-6366f1" />
+  <a href="https://github.com/Sennlyn/agy-loom/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Sennlyn/agy-loom?include_prereleases&color=0ea5e9" /></a>
+  <img alt="Zero Dependencies" src="https://img.shields.io/badge/dependencies-0%20(Node%20built-ins)-6366f1" />
   <img alt="Node >= 22" src="https://img.shields.io/badge/node-%3E%3D22.0.0-22c55e" />
   <img alt="Zero ASAR Modification" src="https://img.shields.io/badge/app.asar-untouched-a855f7" />
-  <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-64748b" />
+  <a href="LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-64748b" /></a>
+</p>
+
+<p align="center">
+  <strong>English</strong> · <a href="README_zh.md">简体中文</a>
 </p>
 
 ---
@@ -65,7 +70,18 @@ Antigravity IDE (--remote-debugging-port)
 - **Node.js `>= 22.0.0`** (for native global `WebSocket` and `fetch`)
 - **Antigravity** running with CDP debugging enabled (`DevToolsActivePort` present — Antigravity enables local debugging automatically on standard desktop builds, or via `--remote-debugging-port=0`).
 
-### Quick Install
+### Option 1: Install from Release Archive
+
+1. Download `agy-loom-v0.1.0-a.tar.gz` (or `.zip`) from [Releases](https://github.com/Sennlyn/agy-loom/releases).
+2. Extract and run the installer:
+
+```bash
+tar -xzf agy-loom-v0.1.0-a.tar.gz
+cd agy-loom
+./install-plugin.sh
+```
+
+### Option 2: Install from Source
 
 ```bash
 git clone https://github.com/Sennlyn/agy-loom.git
@@ -76,6 +92,12 @@ cd agy-loom
 This installs the plugin into `~/.gemini/config/plugins/agy-loom/`. Antigravity discovers it automatically:
 1. Open the **Right Sidebar** (`+` → **Plugins** → **AgyLoom**) to switch modes or adjust options.
 2. Enable/disable the plugin anytime under **Plugins** in Antigravity Customizations.
+
+### Uninstall
+
+```bash
+./install-plugin.sh --uninstall
+```
 
 ### Local Development & Hot-Reload
 
@@ -99,14 +121,17 @@ Or run standalone CDP injection without plugin installation:
 
 ```
 agy-loom/
+├── .github/                 # CI, Release workflows & Issue/PR templates
 ├── plugin.json              # Antigravity plugin manifest
 ├── mcp_config.json          # Zero-tool MCP supervisor entry
 ├── mcp-entry.mjs            # Lifecycle supervisor for injector.mjs
 ├── injector.mjs             # CDP multi-target injector & hot-reloader
 ├── agy-loom.js              # Fiber parser, tree renderer & stream engine
 ├── agy-loom.css             # Adaptive light/dark styling & vertical rails
-├── install-plugin.sh        # Sync/install script to ~/.gemini/config/plugins/agy-loom
+├── install-plugin.sh        # Installer / uninstaller for ~/.gemini/config/plugins/agy-loom
 ├── agy-loom.sh              # Standalone daemon helper
+├── CHANGELOG.md             # Release history
+├── CONTRIBUTING.md          # Contributor guidelines
 ├── assets/
 │   └── logo.svg
 └── sidecars/panel/          # Right-sidebar control center (SidecarApp)
