@@ -170,19 +170,59 @@
     return null;
   }
 
+  function parseOpaqueBgLuminance(el) {
+    if (!el) return null;
+    const bg = getComputedStyle(el).backgroundColor;
+    if (!bg || bg === 'transparent') return null;
+    const m = bg.match(/\d+(\.\d+)?/g);
+    if (!m || m.length < 3) return null;
+    const alpha = m.length >= 4 ? Number(m[3]) : 1;
+    if (!Number.isFinite(alpha) || alpha < 0.85) return null;
+    const lum = 0.2126 * Number(m[0]) + 0.7152 * Number(m[1]) + 0.0722 * Number(m[2]);
+    return { bg, lum };
+  }
+
   function syncTheme() {
+    const root = document.documentElement;
+    const body = document.body;
     try {
-      const bg = getComputedStyle(document.body).backgroundColor;
-      const m = bg.match(/\d+(\.\d+)?/g);
-      if (m && m.length >= 3) {
-        const lum = 0.2126 * Number(m[0]) + 0.7152 * Number(m[1]) + 0.0722 * Number(m[2]);
-        document.documentElement.dataset.agyloomTheme = lum < 128 ? 'dark' : 'light';
-        return;
+      const probeStart =
+        document.querySelector('[data-testid="agent-response"]') ||
+        document.querySelector('.agyloom-chain-root') ||
+        body;
+      const candidates = [];
+      for (let el = probeStart; el; el = el.parentElement) {
+        candidates.push(el);
+      }
+      for (const sel of ['.monaco-workbench', '#root', '#app', 'body', 'html']) {
+        const node = document.querySelector(sel);
+        if (node && !candidates.includes(node)) candidates.push(node);
+      }
+      for (const el of candidates) {
+        const info = parseOpaqueBgLuminance(el);
+        if (info) {
+          root.dataset.agyloomTheme = info.lum < 128 ? 'dark' : 'light';
+          root.style.setProperty('--agyloom-surface', info.bg);
+          return;
+        }
       }
     } catch (_) {}
-    const isDark = document.documentElement.classList.contains('dark') ||
-      window.matchMedia('(prefers-color-scheme: dark)').matches;
-    document.documentElement.dataset.agyloomTheme = isDark ? 'dark' : 'light';
+
+    const isLightClass =
+      root.classList.contains('light') ||
+      body?.classList.contains('vscode-light') ||
+      root.dataset.theme === 'light';
+    const isDarkClass =
+      root.classList.contains('dark') ||
+      body?.classList.contains('vscode-dark') ||
+      body?.classList.contains('vscode-high-contrast') ||
+      root.dataset.theme === 'dark';
+
+    const isDark = isLightClass
+      ? false
+      : (isDarkClass || window.matchMedia('(prefers-color-scheme: dark)').matches);
+    root.dataset.agyloomTheme = isDark ? 'dark' : 'light';
+    root.style.removeProperty('--agyloom-surface');
   }
 
   function formatMcpDisplay(serverName, toolName) {
@@ -2489,7 +2529,7 @@
     characterData: true,
     characterDataOldValue: true,
     attributes: true,
-    attributeFilter: ['aria-expanded', 'class', 'data-theme']
+    attributeFilter: ['aria-expanded', 'class', 'data-theme', 'style']
   });
 
   let lastIdleSync = 0;
@@ -2549,6 +2589,8 @@
       for (const attr of attrNames) {
         document.querySelectorAll(`[${attr}]`).forEach(el => el.removeAttribute(attr));
       }
+
+      document.documentElement.style.removeProperty('--agyloom-surface');
 
       if (!opts.keepStyle) {
         delete window.__agyLoomTurnStore;
