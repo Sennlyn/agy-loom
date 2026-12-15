@@ -47,7 +47,7 @@ Antigravity's default conversation timeline collapses interleaved reasoning and 
   - Uniform `requestAnimationFrame` text reveal paced dynamically by character length (`~1.3s – 3.5s` across 100–2400+ chars) plus smooth viewport follow without hijacking manual scroll.
 - **Right Sidebar Control Center (`Sidecar`)**:
   - Accessible directly from Antigravity's Right Sidebar (`+` → `Plugins` → `AgyLoom`).
-  - Live toggle between **AgyLoom Enhanced** and **Official Native UI**, per-feature toggles, Skill/MCP telemetry insights, and modular slots for future extensions.
+  - Live toggle between **AgyLoom Enhanced** and **Official Native UI**, per-feature toggles, Skill/MCP telemetry insights, header version badge, and built-in GitHub Releases update checker / auto-updater (`SHA-256` verified hot-update), plus modular slots for future extensions.
 
 ---
 
@@ -72,11 +72,11 @@ Antigravity IDE (--remote-debugging-port)
 
 ### Option 1: Install from Release Archive
 
-1. Download `agy-loom-v0.1.1.tar.gz` (or `.zip`) from [Releases](https://github.com/Sennlyn/agy-loom/releases).
+1. Download `agy-loom-v0.1.2.tar.gz` (or `.zip`) from [Releases](https://github.com/Sennlyn/agy-loom/releases).
 2. Extract and run the installer:
 
 ```bash
-tar -xzf agy-loom-v0.1.1.tar.gz
+tar -xzf agy-loom-v0.1.2.tar.gz
 cd agy-loom
 ./install-plugin.sh
 ```
