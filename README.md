@@ -10,8 +10,8 @@
 
 <p align="center">
   <a href="https://github.com/Sennlyn/agy-loom/releases"><img alt="Release" src="https://img.shields.io/github/v/release/Sennlyn/agy-loom?include_prereleases&color=0ea5e9" /></a>
-  <img alt="Zero Dependencies" src="https://img.shields.io/badge/dependencies-0%20(Node%20built-ins)-6366f1" />
-  <img alt="Node >= 22" src="https://img.shields.io/badge/node-%3E%3D22.0.0-22c55e" />
+  <img alt="Zero Dependencies" src="https://img.shields.io/badge/dependencies-0%20(Node%20built--ins)-6366f1" />
+  <img alt="Node 22+" src="https://img.shields.io/badge/node-%3E%3D22.0.0-22c55e" />
   <img alt="Zero ASAR Modification" src="https://img.shields.io/badge/app.asar-untouched-a855f7" />
   <a href="LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-64748b" /></a>
 </p>
