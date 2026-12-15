@@ -1,0 +1,31 @@
+name: Bug Report
+description: Report an issue with AgyLoom UI injection, streaming, or the Sidecar panel
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear description of what happened vs. what you expected.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Environment
+      description: OS, Node.js version (`node -v`), and AgyLoom version.
+      placeholder: "macOS 15.x / Node v22.x / AgyLoom 0.1.0-a"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can this be reproduced?
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Console output
+      description: Relevant output from `/tmp/agy-loom.log` or DevTools console.
+      render: shell
