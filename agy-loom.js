@@ -23,6 +23,8 @@
   ]);
 
   const MAX_VISIBLE_ICONS = 7;
+  const turnTimingStore = window.__agyLoomTurnTimingStore || (window.__agyLoomTurnTimingStore = new Map());
+  const respTimingStore = new WeakMap();
   const textDecoder = new TextDecoder('utf-8', { fatal: false });
   const STORAGE_KEY_CONFIG = 'agyLoom:config';
   const STORAGE_KEY_ENABLED = 'agyLoom:enabled';
@@ -387,7 +389,7 @@
           }
           const latestTurnSteps = all.slice(lastUserIdx + 1);
           if (latestTurnSteps.length >= collected.length) {
-            return { steps: latestTurnSteps, anchorBtn: anchor };
+            return { steps: latestTurnSteps, anchorBtn: anchor, anchors };
           }
           break;
         }
@@ -396,10 +398,10 @@
     }
 
     if (collected.length > 0) {
-      return { steps: collected, anchorBtn: anchor };
+      return { steps: collected, anchorBtn: anchor, anchors };
     }
 
-    return { steps: [], anchorBtn: anchor };
+    return { steps: [], anchorBtn: anchor, anchors };
   }
 
   function buildToolItem(st, rawName, argsObj, fallbackId) {
@@ -608,7 +610,7 @@
     };
   }
 
-  function parseStepsToModel(steps, anchorBtn, isTurnRunning) {
+  function parseStepsToModel(steps, anchorBtn, isTurnRunning, respEl, anchors = []) {
     const execById = new Map();
     for (const st of steps) {
       const mt = st?.metadata?.toolCall;
@@ -719,8 +721,53 @@
       return a.kind === 'skill' ? -1 : 1;
     });
 
+    const executionId = steps.find(s => s?.metadata?.executionId)?.metadata?.executionId || null;
+
+    let minStepStartMs = 0;
+    let maxStepEndMs = 0;
+    for (const st of steps) {
+      const sMs = tsToMs(st?.metadata?.startedAt) || tsToMs(st?.metadata?.createdAt);
+      const eMs = tsToMs(st?.metadata?.completedAt);
+      if (sMs > 0 && (!minStepStartMs || sMs < minStepStartMs)) minStepStartMs = sMs;
+      if (eMs > 0 && eMs > maxStepEndMs) maxStepEndMs = eMs;
+    }
+
+    let timingRec = executionId ? turnTimingStore.get(executionId) : (respEl ? respTimingStore.get(respEl) : null);
+    if (!timingRec && (isTurnRunning || minStepStartMs > 0)) {
+      timingRec = {
+        startMs: minStepStartMs || Date.now(),
+        endMs: isTurnRunning ? 0 : (maxStepEndMs >= minStepStartMs ? maxStepEndMs : 0),
+        wasRunning: Boolean(isTurnRunning)
+      };
+      if (executionId) turnTimingStore.set(executionId, timingRec);
+      else if (respEl) respTimingStore.set(respEl, timingRec);
+    } else if (timingRec) {
+      if (minStepStartMs > 0 && minStepStartMs < timingRec.startMs) {
+        timingRec.startMs = minStepStartMs;
+      }
+      if (isTurnRunning) {
+        timingRec.wasRunning = true;
+        timingRec.endMs = 0;
+      } else {
+        if (maxStepEndMs >= timingRec.startMs && maxStepEndMs > timingRec.endMs) {
+          timingRec.endMs = maxStepEndMs;
+        } else if (timingRec.wasRunning && !timingRec.endMs) {
+          timingRec.endMs = Date.now();
+        }
+      }
+    }
+
     let duration = '';
-    if (anchorBtn) {
+    if (isTurnRunning && timingRec?.startMs) {
+      const liveSec = Math.max(1, Math.floor((Date.now() - timingRec.startMs) / 1000));
+      duration = formatDurationSec(liveSec);
+    } else if (timingRec?.startMs && timingRec?.endMs && timingRec.endMs >= timingRec.startMs) {
+      const spanSec = Math.round((timingRec.endMs - timingRec.startMs) / 1000);
+      if (spanSec > 0 && spanSec < 3600) {
+        duration = formatDurationSec(spanSec);
+      }
+    }
+    if (!duration && anchorBtn) {
       const raw = (anchorBtn.textContent || '').trim();
       const m = raw.match(/(\d+\s*(?:h|m|s|小时|分|分钟|秒)(?:\s*\d+\s*(?:m|s|分|秒))?)/i);
       if (m) {
@@ -730,8 +777,6 @@
     if (!duration && totalThinkSec > 0) {
       duration = formatDurationSec(totalThinkSec);
     }
-
-    const executionId = steps.find(s => s?.metadata?.executionId)?.metadata?.executionId || null;
 
     return { phases, stackItems, specials, toolCount, totalThinkSec, duration, executionId };
   }
@@ -1404,7 +1449,7 @@
       ? model.specials.map(s => `${s.key}:${s.count}`).join(',')
       : 'hidden';
     const thinkCount = model.phases.filter(p => p.hasThinking).length;
-    const headerSig = `${isTurnRunning ? 1 : 0}|${model.toolCount}|${thinkCount}|${overflowCount}|${visibleItems.map(i => i.cat).join(',')}|${model.duration}|${specialsSig}`;
+    const headerSig = `${isTurnRunning ? 1 : 0}|${model.toolCount}|${thinkCount}|${overflowCount}|${visibleItems.map(i => i.cat).join(',')}|${specialsSig}`;
 
     const existingFilter = headerRow.querySelector('.agyloom-filter-btn');
     if (existingFilter) {
@@ -1548,6 +1593,21 @@
           strip.appendChild(chip);
         }
         headerRow.appendChild(strip);
+      }
+    } else {
+      const textWrap = headerRow.querySelector('.agyloom-header-text');
+      if (textWrap) {
+        let metaEl = textWrap.querySelector('.agyloom-header-meta');
+        if (model.duration) {
+          if (!metaEl) {
+            metaEl = document.createElement('span');
+            metaEl.className = 'agyloom-header-meta';
+            textWrap.appendChild(metaEl);
+          }
+          if (metaEl.textContent !== model.duration) metaEl.textContent = model.duration;
+        } else if (metaEl) {
+          metaEl.remove();
+        }
       }
     }
 
@@ -1792,7 +1852,7 @@
 
     return {
       injected: true,
-      version: '0.1.2',
+      version: '0.1.3',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -1866,10 +1926,11 @@
 
     for (let i = 0; i < responses.length; i++) {
       const respEl = responses[i];
-      const { steps, anchorBtn } = extractStepsForResponse(respEl);
-      const isTurnRunning = (i === lastIdx && streaming);
-      const model = parseStepsToModel(steps, anchorBtn, isTurnRunning);
-      renderTurnChain(respEl, model, i === lastIdx, streaming);
+      const { steps, anchorBtn, anchors } = extractStepsForResponse(respEl);
+      const hasRunningStep = Array.isArray(steps) && steps.some(st => st?.status === 2);
+      const isTurnRunning = (i === lastIdx) && (streaming || hasRunningStep);
+      const model = parseStepsToModel(steps, anchorBtn, isTurnRunning, respEl, anchors);
+      renderTurnChain(respEl, model, i === lastIdx, isTurnRunning);
     }
   }
 
@@ -2542,7 +2603,8 @@
       }
       return;
     }
-    if (isActivelyStreaming() || now - lastIdleSync >= 2400) {
+    const hasRunningUi = Boolean(document.querySelector('.agyloom-task-banner[data-running="1"], .agyloom-tool-item[data-running="1"]'));
+    if (isActivelyStreaming() || hasRunningUi || now - lastIdleSync >= 2400) {
       lastIdleSync = now;
       scheduleSync();
     }
@@ -2554,7 +2616,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.1.2',
+    version: '0.1.3',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
@@ -2594,6 +2656,7 @@
 
       if (!opts.keepStyle) {
         delete window.__agyLoomTurnStore;
+        delete window.__agyLoomTurnTimingStore;
         if (window.__agyLoomSheet && 'adoptedStyleSheets' in document) {
           document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== window.__agyLoomSheet);
           delete window.__agyLoomSheet;
