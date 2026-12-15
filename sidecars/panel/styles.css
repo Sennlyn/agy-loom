@@ -2,6 +2,74 @@
   color-scheme: light dark;
   --agyloom-bg: var(--background, #0b0c10);
   --agyloom-surface: color-mix(in srgb, var(--card, #14161c) 92%, transparent);
+  
+
+.loom-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.loom-ver-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--agyloom-muted);
+  background: var(--agyloom-surface-2);
+  border: 1px solid var(--agyloom-border);
+  flex-shrink: 0;
+}
+
+.loom-ver-badge[data-update="1"] {
+  color: var(--agyloom-accent);
+  background: var(--agyloom-accent-bg);
+  border-color: color-mix(in srgb, var(--agyloom-accent) 28%, transparent);
+}
+
+.loom-action-btn[data-primary="1"] {
+  background: var(--agyloom-accent);
+  color: #ffffff;
+  border-color: var(--agyloom-accent);
+}
+
+.loom-action-btn[data-primary="1"]:hover:not(:disabled) {
+  opacity: 0.92;
+  background: var(--agyloom-accent);
+  border-color: var(--agyloom-accent);
+}
+
+.loom-action-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.loom-tag[data-tone="warn"] {
+  color: var(--agyloom-accent);
+  background: var(--agyloom-accent-bg);
+}
+
+.loom-tag[data-tone="err"] {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.loom-update-link {
+  color: var(--agyloom-accent);
+  text-decoration: none;
+  font-size: 11px;
+}
+
+.loom-update-link:hover {
+  text-decoration: underline;
+}
+
   --agyloom-surface-2: color-mix(in srgb, var(--agyloom-surface) 78%, #ffffff 7%);
   --agyloom-border: var(--border, rgba(255, 255, 255, 0.08));
   --agyloom-border-strong: rgba(255, 255, 255, 0.14);
