@@ -1,3 +1,10 @@
+## [0.1.3] - 2026-12-15
+
+### Fixed
+- Fixed non-updating turn header elapsed timer during active agent turns by tracking per-turn start/end timestamps in `turnTimingStore` / `respTimingStore` and detecting running steps (`status === 2`).
+- Updated `.agyloom-header-meta` in place inside `renderTurnChain()` without rebuilding the header DOM on every tick, and kept `intervalId` polling active while running UI indicators are present.
+- Synced `0.1.3` version across `agy-loom.js`, `package.json`, `plugin.json`, `mcp-entry.mjs`, `sidecars/panel/main.mjs`, `sidecars/panel/app.js`, and documentation.
+
 ## [0.1.2] - 2026-12-15
 
 ### Added
