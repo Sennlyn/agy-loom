@@ -1,4 +1,13 @@
-# Changelog
+## [0.1.2] - 2026-12-15
+
+### Added
+- Header version badge (`v0.1.2`), manual **Check for Updates** / **Apply Update** buttons, and **Auto Check & Update** switch in the Right Sidebar Control Center (`sidecars/panel`).
+- Zero-dependency GitHub Releases updater in `sidecars/panel/main.mjs` with SemVer comparison, `SHA256SUMS.txt` verification, `runtime-state.json` preservation, and live CDP resync.
+
+### Fixed
+- Synced `sidecars/panel/main.mjs` `resolvePortFile()` fallback across Windows/macOS/Linux and aligned injected UI `version` in `agy-loom.js` to `0.1.2`.
+
+## [0.1.1] - 2026-12-15# Changelog
 
 All notable changes to this project will be documented in this file.
 
