@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0-a)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Package release archive
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist/agy-loom release-assets
+          cp -r assets sidecars dist/agy-loom/
+          cp plugin.json mcp_config.json mcp-entry.mjs injector.mjs agy-loom.js agy-loom.css install-plugin.sh agy-loom.sh package.json README.md README_zh.md LICENSE dist/agy-loom/
+          chmod +x dist/agy-loom/install-plugin.sh dist/agy-loom/agy-loom.sh dist/agy-loom/mcp-entry.mjs dist/agy-loom/injector.mjs
+          tar -czf "release-assets/agy-loom-${TAG}.tar.gz" -C dist agy-loom
+          (cd dist && zip -rq "../release-assets/agy-loom-${TAG}.zip" agy-loom)
+          (cd release-assets && sha256sum "agy-loom-${TAG}.tar.gz" "agy-loom-${TAG}.zip" > SHA256SUMS.txt)
+
+      - name: Upload assets to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            PRERELEASE_FLAG=""
+            if [[ "$TAG" == *-* ]]; then
+              PRERELEASE_FLAG="--prerelease"
+            fi
+            gh release create "$TAG" release-assets/* --title "$TAG" --generate-notes $PRERELEASE_FLAG
+          fi
