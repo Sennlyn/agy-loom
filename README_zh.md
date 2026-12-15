@@ -47,7 +47,7 @@ Antigravity 默认对话时间线会将交错的推理与工具调用折叠在�
   - 基于 `requestAnimationFrame` 按文本长度动态控速（100–2400+ 字符约 `1.3s – 3.5s`），并平滑跟随滚动而不抢占手动回看。
 - **右侧边栏控制中心（`Sidecar`）**：
   - 直接从 Antigravity 右侧边栏（`+` → `Plugins` → `AgyLoom`）打开。
-  - 支持 **AgyLoom 增强视图** 与 **官方原生视图** 实时切换、分项功能开关、Skill/MCP 统计洞察及扩展插槽。
+  - 支持 **AgyLoom 增强视图** 与 **官方原生视图** 实时切换、分项功能开关、Skill/MCP 统计洞察、顶栏版本号徽章及内置 GitHub Releases 检测更新 / 自动更新（支持 `SHA-256` 校验与本地热替换），以及可扩展模块插槽。
 
 ---
 
@@ -72,11 +72,11 @@ Antigravity IDE (--remote-debugging-port)
 
 ### 方式一：从 Release 压缩包安装
 
-1. 前往 [Releases](https://github.com/Sennlyn/agy-loom/releases) 下载 `agy-loom-v0.1.1.tar.gz`（或 `.zip`）。
+1. 前往 [Releases](https://github.com/Sennlyn/agy-loom/releases) 下载 `agy-loom-v0.1.2.tar.gz`（或 `.zip`）。
 2. 解压并运行安装脚本：
 
 ```bash
-tar -xzf agy-loom-v0.1.1.tar.gz
+tar -xzf agy-loom-v0.1.2.tar.gz
 cd agy-loom
 ./install-plugin.sh
 ```
