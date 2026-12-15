@@ -19,7 +19,14 @@ function resolvePortFile() {
   for (const p of PORT_CANDIDATES) {
     if (fs.existsSync(p)) return p;
   }
-  return PORT_CANDIDATES[0];
+  if (process.env.AGY_BROWSER_ACTIVE_PORT_FILE) return process.env.AGY_BROWSER_ACTIVE_PORT_FILE;
+  if (process.platform === 'win32' && process.env.APPDATA) {
+    return path.join(process.env.APPDATA, 'Antigravity', 'DevToolsActivePort');
+  }
+  if (process.platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort');
+  }
+  return path.join(os.homedir(), '.config', 'Antigravity', 'DevToolsActivePort');
 }
 
 const args = new Set(process.argv.slice(2));
@@ -449,17 +456,19 @@ class InjectorDaemon {
 
     // Watch Application Support directory for DevToolsActivePort changes (Antigravity restart)
     const portDir = path.dirname(resolvePortFile());
-    try {
-      fs.watch(portDir, (eventType, filename) => {
-        if (filename === 'DevToolsActivePort') {
-          const info = readPortInfo();
-          if (info && info.wsUrl !== this.currentWsUrl) {
-            log(`Detected DevToolsActivePort change -> port ${info.port}`);
-            this.connectLoop();
+    if (fs.existsSync(portDir)) {
+      try {
+        fs.watch(portDir, (eventType, filename) => {
+          if (filename === 'DevToolsActivePort') {
+            const info = readPortInfo();
+            if (info && info.wsUrl !== this.currentWsUrl) {
+              log(`Detected DevToolsActivePort change -> port ${info.port}`);
+              this.connectLoop();
+            }
           }
-        }
-      });
-    } catch (_) {}
+        });
+      } catch (_) {}
+    }
     this.heartbeatTimer = setInterval(() => this.ensureAlive(), 2500);
   }
 
