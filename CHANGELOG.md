@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.8-a] - 2026-12-15
+
+### Fixed
+
+- Preserved Antigravity's native running steps checklist box (`[data-testid="step-plan"]`) and collapsed `X/Y steps` chip (`[data-testid="step-plan-chip"]`) inside replaced turns instead of hiding them with native tool blocks.
+- Prevented premature "Done" / completed status in the top task banner while the agent trajectory is still running, waiting on pending steps/user input (`trajMeta.isRunning`, `trajMeta.status === 2`, `status === 1 || 2`, loading spinner), or finishing smooth-stream buffered reveals.
+- Prevented viewport jumps to earlier conversation turns during hot-reloads, mode switches, height changes, conversation switches (`cascadeId`/viewport tracking), and native autoscroll clamping.
+- Expanded `ask_question` protobuf extraction filtering to strip all alphanumeric `call_*` IDs alongside UUIDs.
+
+### Changed
+
+- Reverted all thinking-chain UI strings, verbs, durations, phase headers, and tooltips in `agy-loom.js` back to English.
+- Bumped AgyLoom version to `0.1.8-a` (including the `0.1.4-a` `ask_question` interactive confirmation card fix).
+
 ## [0.1.3] - 2026-12-15
 
 ### Fixed

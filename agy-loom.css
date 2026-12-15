@@ -89,8 +89,10 @@
   --agyloom-shimmer-peak: #ffffff;
 }
 
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-agyloom-native-hidden="1"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-agyloom-native-hidden="1"][data-testid],
 [data-agyloom-native-hidden="1"],
-[data-agyloom-replaced-turn="1"] > [data-step-list="true"] > .relative:not(:has([data-testid="planner-response-text"], [data-markdown-root], input, textarea, select, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"], [data-testid*="approval"], [data-testid*="confirm"])) {
+[data-agyloom-replaced-turn="1"] > [data-step-list="true"] > .relative:not(:has([data-testid="planner-response-text"], [data-markdown-root], [data-testid="step-plan"], [data-testid="step-plan-chip"], input, textarea, select, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"], [data-testid*="approval"], [data-testid*="confirm"])) {
   display: none !important;
 }
 
@@ -573,7 +575,7 @@
 }
 
 /* ==========================================================================
-   3. Rich AgyLoom Thinking Blocks ("(🧠) 已思考 X 秒 ^" + Sub-Rail Prose)
+   3. Rich AgyLoom Thinking Blocks ("(brain) Thought for Xs ^" + Sub-Rail Prose)
    ========================================================================== */
 
 .agyloom-think-head {
