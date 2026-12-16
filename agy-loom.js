@@ -1330,7 +1330,7 @@
   }
 
   function isMarkdownInsideThinkingOrTools(md, scopeRoot) {
-    if (md.closest('[data-testid="thinking-collapsible-content"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]')) {
+    if (md.closest('[data-testid="thinking-collapsible-content"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="ask-question-entry-readonly"]')) {
       return true;
     }
     let cur = md.parentElement;
@@ -1365,7 +1365,8 @@
       'input, textarea, select, fieldset, iframe, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"], [data-testid*="approval"], [data-testid*="confirm"], [data-testid*="artifact"], [data-testid*="mcp-app"], form'
     );
     for (const node of interactive) {
-      if (!node.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-content"]')) {
+      if (node.matches('[data-testid="ask-question-entry-readonly"]')) continue;
+      if (!node.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-content"], [data-testid="ask-question-entry-readonly"]')) {
         return true;
       }
     }
@@ -1381,7 +1382,37 @@
     return containsFinalReply(el) || containsInteractivePrompt(el) || containsStepPlan(el);
   }
 
+  function enhanceAnsweredQuestionCards(respEl) {
+    if (!respEl) return;
+    const entries = respEl.querySelectorAll('[data-testid="ask-question-entry-readonly"]');
+    const handledCards = new Set();
+    for (const entry of entries) {
+      const card = entry.closest('.rounded-xl');
+      if (!card || handledCards.has(card)) continue;
+      handledCards.add(card);
+      card.setAttribute('data-agyloom-q-card', '1');
+      const head = card.firstElementChild;
+      if (head && head.dataset.agyloomQBound !== '1') {
+        head.dataset.agyloomQBound = '1';
+        head.setAttribute('role', 'button');
+        head.setAttribute('tabindex', '0');
+        const toggleCard = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const isOpen = card.getAttribute('data-agyloom-q-open') === '1';
+          if (isOpen) card.removeAttribute('data-agyloom-q-open');
+          else card.setAttribute('data-agyloom-q-open', '1');
+        };
+        head.addEventListener('click', toggleCard);
+        head.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') toggleCard(e);
+        });
+      }
+    }
+  }
+
   function markNativeHidden(respEl) {
+    enhanceAnsweredQuestionCards(respEl);
     const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
     if (!stepList) return;
     for (const child of stepList.children) {
@@ -2068,6 +2099,8 @@
   const SIDEBAR_ATTRS = [
     'data-agyloom-native-hidden',
     'data-agyloom-replaced-turn',
+    'data-agyloom-q-card',
+    'data-agyloom-q-open',
     'data-agyloom-pulse',
     'data-agyloom-enter',
     'data-agyloom-step-pending',
@@ -2137,7 +2170,7 @@
 
     return {
       injected: true,
-      version: '0.1.11-a',
+      version: '0.1.12-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -2240,6 +2273,7 @@
       const isTurnRunning = (i === lastIdx) && (streaming || hasRunningStep || hasTrajRunning || hasSpinner);
       const model = parseStepsToModel(steps, anchorBtn, isTurnRunning, respEl, anchors);
       renderTurnChain(respEl, model, i === lastIdx, isTurnRunning);
+      enhanceAnsweredQuestionCards(respEl);
     }
 
     if (window.__agyLoomSavedScroll) {
@@ -2304,7 +2338,7 @@
   function isEligibleReplyContainer(node) {
     const el = node.nodeType === 1 ? node : node.parentElement;
     if (!el || !el.isConnected) return false;
-    if (el.closest('[data-agyloom-owned="1"], [data-agyloom-native-hidden="1"], [data-testid="thinking-collapsible-content"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], button, svg, style, script, textarea, input')) return false;
+    if (el.closest('[data-agyloom-owned="1"], [data-agyloom-native-hidden="1"], [data-testid="thinking-collapsible-content"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="ask-question-entry-readonly"], button, svg, style, script, textarea, input')) return false;
     const lastResp = getLastAgentResponse();
     if (!lastResp || !lastResp.contains(el)) return false;
     return Boolean(el.closest('[data-markdown-root]'));
@@ -2950,7 +2984,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.1.11-a',
+    version: '0.1.12-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

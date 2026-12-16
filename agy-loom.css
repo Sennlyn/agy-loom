@@ -160,7 +160,54 @@ html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-agyloo
 html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="thinking-collapsible-trigger"],
 html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="thinking-collapsible-content"],
 [data-agyloom-native-hidden="1"],
-[data-agyloom-replaced-turn="1"] > [data-step-list="true"] > .relative:not(:has([data-testid="planner-response-text"], [data-markdown-root]:not([data-testid="thinking-collapsible-content"] [data-markdown-root], [data-testid="worked-for-collapsible"] [data-markdown-root], [data-testid="tool-group-collapsible"] [data-markdown-root]), [data-testid="step-plan"], [data-testid="step-plan-chip"], input, textarea, select, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"], [data-testid*="approval"], [data-testid*="confirm"])) {
+[data-agyloom-replaced-turn="1"] > [data-step-list="true"] > .relative:not(:has([data-testid="planner-response-text"], [data-markdown-root]:not([data-testid="thinking-collapsible-content"] [data-markdown-root], [data-testid="worked-for-collapsible"] [data-markdown-root], [data-testid="tool-group-collapsible"] [data-markdown-root], [data-testid="ask-question-entry-readonly"] [data-markdown-root]), [data-testid="step-plan"], [data-testid="step-plan-chip"], input, textarea, select, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"]:not([data-testid="ask-question-entry-readonly"]), [data-testid*="approval"], [data-testid*="confirm"])) {
+  display: none !important;
+}
+
+/* Compact auto-collapse for answered native ask_question summary cards */
+html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:has([data-testid="ask-question-entry-readonly"]) {
+  margin-top: 4px !important;
+  margin-bottom: 4px !important;
+  border-color: var(--agyloom-card-border) !important;
+  background: var(--agyloom-card-bg) !important;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:has([data-testid="ask-question-entry-readonly"]) > div:first-child {
+  cursor: pointer;
+  user-select: none;
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+  color: var(--agyloom-muted) !important;
+  border-radius: 10px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:has([data-testid="ask-question-entry-readonly"]) > div:first-child:hover {
+  background: var(--agyloom-row-hover);
+  color: var(--agyloom-ink) !important;
+}
+
+html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:has([data-testid="ask-question-entry-readonly"]) > div:first-child::after {
+  content: 'Answered ▾';
+  margin-left: auto;
+  padding-left: 10px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--agyloom-subtle);
+  flex-shrink: 0;
+}
+
+html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:has([data-testid="ask-question-entry-readonly"])[data-agyloom-q-open="1"] > div:first-child::after {
+  content: 'Hide ▴';
+  color: var(--agyloom-cat-question-fg);
+}
+
+html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:has([data-testid="ask-question-entry-readonly"]):not([data-agyloom-q-open="1"]) > div:first-child {
+  border-bottom-color: transparent !important;
+}
+
+html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:has([data-testid="ask-question-entry-readonly"]):not([data-agyloom-q-open="1"]) > div:nth-child(n+2) {
   display: none !important;
 }
 

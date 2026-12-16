@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.12-a] - 2026-12-16
+
+### Improved
+
+- Auto-collapsed already-answered native `ask_question` summary cards (`.rounded-xl` containing `[data-testid="ask-question-entry-readonly"]`) into compact clickable 1-line headers (`Answered ▾` / `Hide ▴`) while hiding duplicate cards inside replaced native tool blocks, preventing tall answered-question cards from obscuring the thinking chain.
+- Excluded `[data-testid="ask-question-entry-readonly"]` from `containsFinalReply()` and smooth-stream text interception while keeping unanswered interactive question prompts 100% visible and interactive.
+
 ## [0.1.11-a] - 2026-12-16
 
 ### Fixed
