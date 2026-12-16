@@ -1668,29 +1668,106 @@
   }
 
   function renderStatusGlyphHtml(kind) {
+    const dot = (cx, cy, r, d, cls = 'agyloom-dot') =>
+      `<circle class="${cls}" cx="${cx}" cy="${cy}" r="${r}" style="--d:${d}ms"/>`;
     switch (kind) {
       case 'done':
         return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.6"/><circle cx="12" cy="12" r="5.5" fill="currentColor" fill-opacity="0.12"/><path d="M8.8 12.3l2.2 2.2 4.3-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
       case 'thinking':
-        return ICONS.thinking;
+        // 3x3 Perplexity/AI Dot Matrix with diagonal wave + Gemini prism color shift
+        return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(5, 5, 2.1, 0, 'agyloom-dot agyloom-dot-prism'),
+          dot(12, 5, 2.1, 120, 'agyloom-dot agyloom-dot-prism'),
+          dot(19, 5, 2.1, 240, 'agyloom-dot agyloom-dot-prism'),
+          dot(5, 12, 2.1, 120, 'agyloom-dot agyloom-dot-prism'),
+          dot(12, 12, 2.1, 240, 'agyloom-dot agyloom-dot-prism'),
+          dot(19, 12, 2.1, 360, 'agyloom-dot agyloom-dot-prism'),
+          dot(5, 19, 2.1, 240, 'agyloom-dot agyloom-dot-prism'),
+          dot(12, 19, 2.1, 360, 'agyloom-dot agyloom-dot-prism'),
+          dot(19, 19, 2.1, 480, 'agyloom-dot agyloom-dot-prism')
+        ].join('')}</svg>`;
       case 'terminal':
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 7.5L10.5 12l-5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><rect class="agyloom-ind-cursor" x="13" y="6.5" width="5.5" height="11" rx="1.6" fill="currentColor"/></svg>`;
+        // 2x3 Braille 6-dot CLI loop (Claude Code / Warp style)
+        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(8.2, 5.2, 2.1, 0),
+          dot(15.8, 5.2, 2.1, 115),
+          dot(15.8, 12, 2.1, 230),
+          dot(15.8, 18.8, 2.1, 345),
+          dot(8.2, 18.8, 2.1, 460),
+          dot(8.2, 12, 2.1, 575)
+        ].join('')}</svg>`;
       case 'read':
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.2"/><path class="agyloom-ind-arc" d="M12 4a8 8 0 0 1 7.6 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>`;
+        // 8-dot circular orbit chaser (ChatGPT / OpenAI style)
+        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(12, 4, 1.85, 0),
+          dot(17.66, 6.34, 1.85, 100),
+          dot(20, 12, 1.85, 200),
+          dot(17.66, 17.66, 1.85, 300),
+          dot(12, 20, 1.85, 400),
+          dot(6.34, 17.66, 1.85, 500),
+          dot(4, 12, 1.85, 600),
+          dot(6.34, 6.34, 1.85, 700)
+        ].join('')}</svg>`;
       case 'write':
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ind-orb-a" cx="8.2" cy="12" r="3.4" fill="currentColor"/><circle class="agyloom-ind-orb-b" cx="16.2" cy="12" r="2.6" fill="currentColor" fill-opacity="0.72"/></svg>`;
+        // 3-dot horizontal typing bounce wave (ChatGPT / iMessage style)
+        return `<svg class="agyloom-dot-svg agyloom-dots-bounce" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(4.8, 13, 2.4, 0),
+          dot(12, 13, 2.4, 150),
+          dot(19.2, 13, 2.4, 300)
+        ].join('')}</svg>`;
       case 'mcp':
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ind-orbit-outer" cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="14 7" stroke-linecap="round"/><circle class="agyloom-ind-orbit-inner" cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="7 5" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>`;
+        // 7-dot hexagonal honeycomb center-out ripple
+        return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(12, 12, 2.15, 0),
+          dot(12, 4.5, 1.85, 220),
+          dot(18.5, 8.25, 1.85, 220),
+          dot(18.5, 15.75, 1.85, 220),
+          dot(12, 19.5, 1.85, 220),
+          dot(5.5, 15.75, 1.85, 220),
+          dot(5.5, 8.25, 1.85, 220)
+        ].join('')}</svg>`;
       case 'skill':
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ind-star" d="M11 3l1.7 5.2L18 10l-5.3 1.8L11 17l-1.7-5.2L4 10l5.3-1.8Z" fill="currentColor"/><circle class="agyloom-ind-sat" cx="18.5" cy="5.5" r="1.8" fill="currentColor"/></svg>`;
+        // 5-dot diamond sparkle cross
+        return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(12, 12, 2.35, 0),
+          dot(12, 5, 1.9, 260),
+          dot(19, 12, 1.9, 260),
+          dot(12, 19, 1.9, 260),
+          dot(5, 12, 1.9, 260)
+        ].join('')}</svg>`;
       case 'web':
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ind-sonar" cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>`;
+        // 6-dot concentric staggered sweep
+        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(12, 4.5, 1.9, 0),
+          dot(18.5, 15.75, 1.9, 240),
+          dot(5.5, 15.75, 1.9, 480),
+          dot(12, 9, 1.65, 120),
+          dot(14.6, 13.5, 1.65, 360),
+          dot(9.4, 13.5, 1.65, 600)
+        ].join('')}</svg>`;
       case 'agent':
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><g class="agyloom-ind-pair"><circle cx="7.5" cy="12" r="3.1" fill="currentColor"/><circle cx="16.5" cy="12" r="3.1" fill="currentColor" fill-opacity="0.7"/></g></svg>`;
+        // 3-dot triangular collaboration cluster
+        return `<svg class="agyloom-dot-svg agyloom-dots-bounce" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(12, 6, 2.3, 0),
+          dot(6.5, 16.5, 2.3, 180),
+          dot(17.5, 16.5, 2.3, 360)
+        ].join('')}</svg>`;
       case 'question':
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ind-ring" cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>`;
+        // 2x2 gentle waiting square dots
+        return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(8, 8, 2.4, 0),
+          dot(16, 8, 2.4, 180),
+          dot(8, 16, 2.4, 180),
+          dot(16, 16, 2.4, 360)
+        ].join('')}</svg>`;
       default:
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><g class="agyloom-ind-pair"><circle cx="7" cy="12" r="2.1" fill="currentColor"/><circle cx="12" cy="12" r="2.1" fill="currentColor" fill-opacity="0.72"/><circle cx="17" cy="12" r="2.1" fill="currentColor" fill-opacity="0.45"/></g></svg>`;
+        // 2x2 diagonal alternating dots
+        return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(8, 8, 2.2, 0),
+          dot(16, 8, 2.2, 260),
+          dot(16, 16, 2.2, 0),
+          dot(8, 16, 2.2, 260)
+        ].join('')}</svg>`;
     }
   }
 
@@ -2317,7 +2394,7 @@
 
     return {
       injected: true,
-      version: '0.2.0-a',
+      version: '0.2.1-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3131,7 +3208,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.0-a',
+    version: '0.2.1-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

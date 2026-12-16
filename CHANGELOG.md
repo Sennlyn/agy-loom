@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1-a] - 2026-12-16
+
+### Changed
+
+- Redesigned all active category status indicators in `.agyloom-status-cluster` as authentic multi-dot AI loading formations:
+  - `thinking`: 3×3 dot matrix diagonal wave with Gemini prism color shift (`agyloom-dot-matrix-wave` + `agyloom-dot-prism-shift`)
+  - `terminal`: 2×3 6-dot Braille loop spinner
+  - `read`: 8-dot circular orbit chaser
+  - `write`: 3-dot horizontal bounce wave
+  - `mcp`: 7-dot hexagonal center-out ripple
+  - `skill`: 5-dot diamond sparkle cross
+  - `web`: 6-dot concentric staggered sweep
+  - `agent`: 3-dot triangular wave cluster
+  - `question` / `other`: 2×2 staggered dot matrix
+- Removed all physical motion (`scale` / `rotate` / `translate`) from top header stacked chips and per-step tool/thinking icons — active top and step icons now animate purely via color & luminosity shifts (`agyloom-color-flow` / `agyloom-prism-flow`).
+
 ## [0.2.0-a] - 2026-12-16
 
 ### Added
