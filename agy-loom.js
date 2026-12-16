@@ -71,21 +71,23 @@
   persistConfigLocal(loomConfig);
   document.documentElement.setAttribute('data-agyloom-mode', loomEnabled ? 'enhanced' : 'official');
 
+  const THINK_SPARK_PATH = 'M12 1.2c.25 0 .47.17.53.41c.21.79.48 1.56.8 2.31c1.23 2.86 3.39 5.02 6.25 6.25c.75.32 1.52.59 2.31.8c.24.06.41.28.41.53s-.17.47-.41.53a16 16 0 0 0-2.31.8c-2.86 1.23-5.02 3.39-6.25 6.25c-.32.75-.59 1.52-.8 2.31a.55.55 0 0 1-.53.41a.55.55 0 0 1-.53-.41a16 16 0 0 0-.8-2.31c-1.23-2.86-3.39-5.02-6.25-6.25a16 16 0 0 0-2.31-.8A.55.55 0 0 1 1.2 12c0-.25.17-.47.41-.53c.79-.21 1.56-.48 2.31-.8c2.86-1.23 5.02-3.39 6.25-6.25c.32-.75.59-1.52.8-2.31c.06-.24.28-.41.53-.41Z';
+
   const ICONS = {
-    terminal: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3"/><path d="M13 15h4"/></svg>`,
-    read: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>`,
-    write: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
-    skill: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 3v3"/><path d="M20.5 4.5h-3"/></svg>`,
-    mcp: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>`,
-    web: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>`,
-    agent: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`,
-    question: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-2.9-.4-4.2-1L4 20.5l1-4.1A8.5 8.5 0 1 1 21 12Z"/><path d="M9.7 9.5a2.4 2.4 0 0 1 4.6.8c0 1.5-2.3 1.9-2.3 3.2"/><circle cx="12" cy="16.5" r="0.6" fill="currentColor" stroke="none"/></svg>`,
-    thinking: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3a3.5 3.5 0 0 0-3.2 2.1A3.5 3.5 0 0 0 4 8.5c0 1.2.6 2.3 1.5 2.9-.3.6-.5 1.3-.5 2.1a3.5 3.5 0 0 0 2.5 3.3A3 3 0 0 0 12 19V5.5A2.5 2.5 0 0 0 9.5 3Z"/><path d="M14.5 3a3.5 3.5 0 0 1 3.2 2.1A3.5 3.5 0 0 1 20 8.5c0 1.2-.6 2.3-1.5 2.9.3.6.5 1.3.5 2.1a3.5 3.5 0 0 1-2.5 3.3A3 3 0 0 1 12 19V5.5A2.5 2.5 0 0 1 14.5 3Z"/></svg>`,
-    other: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.6 5.6a1.8 1.8 0 0 0 2.6 2.6l5.6-5.6a4 4 0 0 0 5.4-5.4l-2.1 2.1-2.6-2.6Z"/></svg>`,
+    terminal: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="agyloom-ico-fill" x="3.2" y="4.2" width="17.6" height="15.6" rx="3.4" fill="currentColor" fill-opacity="0.16" stroke="none"/><rect x="3.2" y="4.2" width="17.6" height="15.6" rx="3.4"/><path d="m7.8 9.2 3.2 2.8-3.2 2.8"/><path d="M12.8 15h3.8"/></svg>`,
+    read: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="M14 2.8H7.2a2.2 2.2 0 0 0-2.2 2.2v14a2.2 2.2 0 0 0 2.2 2.2h9.6a2.2 2.2 0 0 0 2.2-2.2V7.8L14 2.8Z" fill="currentColor" fill-opacity="0.15" stroke="none"/><path d="M14 2.8H7.2a2.2 2.2 0 0 0-2.2 2.2v14a2.2 2.2 0 0 0 2.2 2.2h9.6a2.2 2.2 0 0 0 2.2-2.2V7.8Z"/><path d="M14 2.8v5h5"/><path d="M8.5 12.2h7"/><path d="M8.5 15.8h4.5"/></svg>`,
+    write: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="m16.2 3.6 4.2 4.2-10.6 10.6-4.8.8.8-4.8Z" fill="currentColor" fill-opacity="0.18" stroke="none"/><path d="M13 20.2h7.6"/><path d="M16.2 3.6a2.1 2.1 0 0 1 3 0l1.2 1.2a2.1 2.1 0 0 1 0 3L9.4 18.8l-4.6.9.9-4.6Z"/><path d="m14.2 5.6 4.2 4.2"/></svg>`,
+    skill: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="m12 3.2 2.1 5.4 5.4 2.1-5.4 2.1L12 18.2l-2.1-5.4-5.4-2.1 5.4-2.1Z" fill="currentColor" fill-opacity="0.2" stroke="none"/><path d="m12 3.2 2.1 5.4 5.4 2.1-5.4 2.1L12 18.2l-2.1-5.4-5.4-2.1 5.4-2.1Z"/><path d="M19 3.2v3.2"/><path d="M20.6 4.8h-3.2"/><circle cx="5.2" cy="18.2" r="1" fill="currentColor" stroke="none"/></svg>`,
+    mcp: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="M6.5 8.5h11v4a5.5 5.5 0 0 1-11 0v-4Z" fill="currentColor" fill-opacity="0.18" stroke="none"/><path d="M9.2 8.5V3.5"/><path d="M14.8 8.5V3.5"/><path d="M12 21v-3"/><path d="M6.5 8.5h11v4a5.5 5.5 0 0 1-11 0v-4Z"/><path d="M5.5 8.5h13"/></svg>`,
+    web: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ico-fill" cx="12" cy="12" r="8.6" fill="currentColor" fill-opacity="0.14" stroke="none"/><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8"/><path d="M12 3.4a13.2 13.2 0 0 1 0 17.2"/><path d="M12 3.4a13.2 13.2 0 0 0 0 17.2"/></svg>`,
+    agent: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ico-fill" cx="9.2" cy="8.2" r="3" fill="currentColor" fill-opacity="0.2" stroke="none"/><circle class="agyloom-ico-fill" cx="16.8" cy="15.8" r="2.5" fill="currentColor" fill-opacity="0.2" stroke="none"/><circle cx="9.2" cy="8.2" r="3"/><circle cx="16.8" cy="15.8" r="2.5"/><path d="M12 8.2a6.8 6.8 0 0 1 6.2 4.8"/><path d="M5.2 14.5a6.8 6.8 0 0 0 8.5 4.2"/><path d="m11.5 10.4 3.4 3.4"/></svg>`,
+    question: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="M20.5 11.8a8.2 8.2 0 0 1-8.5 8.2c-1.4 0-2.8-.4-4-1l-4 1.1 1-3.9A8.2 8.2 0 1 1 20.5 11.8Z" fill="currentColor" fill-opacity="0.15" stroke="none"/><path d="M20.5 11.8a8.2 8.2 0 0 1-8.5 8.2c-1.4 0-2.8-.4-4-1l-4 1.1 1-3.9A8.2 8.2 0 1 1 20.5 11.8Z"/><path d="m8.8 11.9 2.2 2.2 4.4-4.6"/></svg>`,
+    thinking: `<span class="agyloom-spark-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-spark-fill" d="${THINK_SPARK_PATH}" fill="currentColor" fill-opacity="0.24" stroke="none"/><path class="agyloom-spark-stroke" d="${THINK_SPARK_PATH}"/></svg><span class="agyloom-spark-prism"></span></span>`,
+    other: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="M12 3.5 19 7.5v9L12 20.5 5 16.5v-9Z" fill="currentColor" fill-opacity="0.14" stroke="none"/><path d="M12 3.5 19 7.5v9L12 20.5 5 16.5v-9Z"/><circle cx="12" cy="12" r="2.6"/></svg>`,
     chevron: `<svg class="agyloom-header-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
     thinkChevron: `<svg class="agyloom-think-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
     toolChevron: `<svg class="agyloom-tool-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
-    filter: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h10"/><path d="m17 11 3 3-3 3"/></svg>`
+    filter: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M6.5 12h11"/><path d="M9.5 18h5"/></svg>`
   };
 
   const VERB_MAP = {
@@ -1466,6 +1468,7 @@
     const pillSig = item.pillRight ? `${item.pillRight.text}:${item.pillRight.tone || ''}` : '';
     const sig = `${item.cat}|${item.special || ''}|${item.verb}|${item.target}|${item.isRunning ? 1 : 0}|${item.diffStats ? `${item.diffStats.add}/${item.diffStats.del}` : ''}|${pillSig}|${hasCard ? item.cardInput.length + ':' + item.cardOutput.length : ''}`;
 
+    itemEl.setAttribute('data-cat', item.cat);
     if (item.special) {
       itemEl.setAttribute('data-special', item.special);
       itemEl.setAttribute('data-special-key', item.specialKey);
@@ -1479,6 +1482,9 @@
     if (ts.expandedCards.has(item.id)) itemEl.setAttribute('data-card-open', '1');
     else itemEl.removeAttribute('data-card-open');
 
+    if (item.isRunning) itemEl.setAttribute('data-running', '1');
+    else itemEl.removeAttribute('data-running');
+
     if (itemEl.dataset.agyloomToolSig !== sig) {
       itemEl.dataset.agyloomToolSig = sig;
       itemEl.textContent = '';
@@ -1490,6 +1496,7 @@
 
       const iconBox = document.createElement('span');
       iconBox.className = 'agyloom-tool-icon';
+      iconBox.setAttribute('data-agyloom-cat', item.cat);
       iconBox.innerHTML = ICONS[item.cat] || ICONS.other;
       rowBtn.appendChild(iconBox);
 
@@ -1506,8 +1513,6 @@
         badge.textContent = item.badgeLabel;
         rowBtn.appendChild(badge);
       }
-
-      if (item.isRunning) itemEl.setAttribute('data-running', '1');
       else itemEl.removeAttribute('data-running');
 
       const labelSegments = [];
@@ -1732,7 +1737,7 @@
       }
     }
 
-    if (ts.headerSig !== headerSig) {
+    if (ts.headerSig !== headerSig || headerRow.childElementCount === 0) {
       ts.headerSig = headerSig;
       headerRow.textContent = '';
 
@@ -1752,6 +1757,8 @@
       if (model.toolCount === 0) {
         const chip = document.createElement('span');
         chip.className = 'agyloom-stack-chip';
+        chip.setAttribute('data-agyloom-cat', 'thinking');
+        if (isTurnRunning) chip.setAttribute('data-running', '1');
         chip.innerHTML = ICONS.thinking;
         stackEl.appendChild(chip);
       } else {
@@ -1765,6 +1772,9 @@
           const chip = document.createElement('span');
           chip.className = 'agyloom-stack-chip';
           chip.setAttribute('data-agyloom-cat', item.cat);
+          if (isTurnRunning && idx === visibleItems.length - 1) {
+            chip.setAttribute('data-running', '1');
+          }
           chip.style.zIndex = String(idx + 2);
           chip.title = item.label;
           chip.innerHTML = ICONS[item.cat] || ICONS.other;
@@ -1974,6 +1984,7 @@
 
       if (phase.hasThinking) {
         phaseEl.setAttribute('data-think-open', !ts.collapsedThinks.has(phase.id) ? '1' : '0');
+        phaseEl.setAttribute('data-streaming', phase.isStreaming ? '1' : '0');
         const liveSec = phase.isStreaming && phase.startedAtMs
           ? Math.max(1, Math.floor((Date.now() - phase.startedAtMs) / 1000))
           : phase.durSec;
@@ -2069,6 +2080,14 @@
       flushAllBufferedText();
     }
     document.querySelectorAll('.agyloom-chain-root[data-agyloom-owned="1"]').forEach(el => el.remove());
+    document.querySelectorAll('[data-testid="agent-response"]').forEach(respEl => {
+      const ts = turnStates.get(respEl);
+      if (ts) {
+        ts.headerSig = '';
+        ts.bodyEls.clear();
+        ts.thinkStreams.clear();
+      }
+    });
     for (const attr of SIDEBAR_ATTRS) {
       document.querySelectorAll(`[${attr}]`).forEach(el => el.removeAttribute(attr));
     }
@@ -2118,7 +2137,7 @@
 
     return {
       injected: true,
-      version: '0.1.9-a',
+      version: '0.1.11-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -2931,7 +2950,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.1.9-a',
+    version: '0.1.11-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

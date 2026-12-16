@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.11-a] - 2026-12-16
+
+### Fixed
+
+- Fixed `.agyloom-header-row` (stacked icon chips, summary title, and filter controls) disappearing after toggling Official Mode -> Loom Enhanced Mode because `teardownLoomChains()` deleted `.agyloom-chain-root` DOM nodes without clearing cached `ts.headerSig` in `turnStates`. Added `headerRow.childElementCount === 0` defensive guard in `renderTurnChain()`.
+
+### Changed
+
+- Redesigned the full AgyLoom icon suite in Prism Duotone style (`terminal`, `read`, `write`, `skill`, `mcp`, `web`, `agent`, `question`, `other`, `filter`).
+- Switched the `thinking` icon to Antigravity's official Gemini sparkle star silhouette with a flowing multi-color Google Prism gradient (`#4285F4` -> `#9B72CB` -> `#D96570` -> `#F4AF3A` -> `#34A853`) while streaming, settling cleanly when completed.
+- Added category-matched tints and active running glow animations across both `.agyloom-stack-chip` and `.agyloom-tool-icon`.
+
 ## [0.1.9-a] - 2026-12-16
 
 ### Fixed

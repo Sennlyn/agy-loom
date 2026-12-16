@@ -4,7 +4,7 @@
   const state = {
     tab: 'controls',
     busy: false,
-    version: '0.1.9-a',
+    version: '0.1.11-a',
     config: {
       enabled: true,
       smoothStream: true,
@@ -17,7 +17,7 @@
     update: {
       checking: false,
       updating: false,
-      currentVersion: '0.1.9-a',
+      currentVersion: '0.1.11-a',
       latestVersion: null,
       latestTag: null,
       hasUpdate: false,
@@ -146,7 +146,7 @@
     const cfg = state.config;
     const live = state.live || {};
     const upd = state.update;
-    const curVer = upd.currentVersion || state.version || '0.1.9-a';
+    const curVer = upd.currentVersion || state.version || '0.1.11-a';
     const turns = live.chains ?? 0;
     const tools = live.totalTools ?? 0;
     const tag = getUpdateStatusTag(upd);
@@ -248,7 +248,7 @@
     const mcps = Array.isArray(live.mcps) ? live.mcps : [];
     const turns = live.chains ?? live.responses ?? 0;
     const tools = live.totalTools ?? 0;
-    const curVer = state.update?.currentVersion || state.version || '0.1.9-a';
+    const curVer = state.update?.currentVersion || state.version || '0.1.11-a';
 
     return `
       <div class="loom-stats-strip">
@@ -349,7 +349,7 @@
   function render() {
     const rawTitle = state.live?.title ? state.live.title.replace(/\s*-\s*Antigravity$/, '') : 'Antigravity';
     const enabled = state.config.enabled;
-    const curVer = state.update?.currentVersion || state.version || '0.1.9-a';
+    const curVer = state.update?.currentVersion || state.version || '0.1.11-a';
     const hasUpdate = Boolean(state.update?.hasUpdate);
 
     root.innerHTML = `
