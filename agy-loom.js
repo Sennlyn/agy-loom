@@ -905,7 +905,11 @@
           stackItems.push({ kind: 'thinking', cat: 'thinking', label: 'Thinking' });
         }
 
-        if (Array.isArray(v.toolCalls)) {
+        if (Array.isArray(v.toolCalls) && v.toolCalls.length > 0) {
+          let targetPhase = phase;
+          if (!phase.hasThinking && phases.length > 0) {
+            targetPhase = phases[phases.length - 1];
+          }
           for (const tc of v.toolCalls) {
             if (!tc || !tc.name || NOISE_TOOLS.has(tc.name)) continue;
             const id = tc.id || `tc_${i}_${toolCount}`;
@@ -917,15 +921,18 @@
               const argsObj = execStep.step?.value?.args && Object.keys(execStep.step.value.args).length
                 ? execStep.step.value.args
                 : (safeParseJson(execStep.metadata?.toolCall?.argumentsJson) || safeParseJson(tc.argumentsJson));
-              pushChildTool(phase, buildToolItem(execStep, execStep.metadata?.toolCall?.name || tc.name, argsObj, id, tc));
+              pushChildTool(targetPhase, buildToolItem(execStep, execStep.metadata?.toolCall?.name || tc.name, argsObj, id, tc));
             } else {
               const argsObj = safeParseJson(tc.argumentsJson);
-              pushChildTool(phase, buildToolItem({ status: 2, step: { value: { args: argsObj } } }, tc.name, argsObj, id, tc));
+              pushChildTool(targetPhase, buildToolItem({ status: 2, step: { value: { args: argsObj } } }, tc.name, argsObj, id, tc));
             }
+          }
+          if (targetPhase === phase && phase.children.length > 0 && !phase.hasThinking) {
+            phases.push(phase);
           }
         }
 
-        if (phase.hasThinking || phase.children.length > 0) {
+        if (phase.hasThinking) {
           phases.push(phase);
         }
         continue;
@@ -945,7 +952,7 @@
         hasFinalReplyText = false;
 
         let lastPhase = phases[phases.length - 1];
-        if (!lastPhase || lastPhase.hasThinking) {
+        if (!lastPhase) {
           lastPhase = { id: `phase_exec_${i}`, hasThinking: false, thinkingText: '', durSec: 0, isStreaming: false, children: [] };
           phases.push(lastPhase);
         }
@@ -1567,15 +1574,10 @@
 
       const iconBox = document.createElement('span');
       iconBox.className = 'agyloom-tool-icon';
-      iconBox.setAttribute('data-agyloom-cat', item.cat);
-      iconBox.innerHTML = ICONS[item.cat] || ICONS.other;
+      const dotKind = item.special === 'skill' ? 'skill' : (item.special === 'mcp' ? 'mcp' : (item.cat || 'other'));
+      iconBox.setAttribute('data-agyloom-cat', dotKind);
+      iconBox.innerHTML = renderStatusGlyphHtml(dotKind);
       rowBtn.appendChild(iconBox);
-
-      if (item.isRunning) {
-        const dot = document.createElement('span');
-        dot.className = 'agyloom-tool-status-dot';
-        rowBtn.appendChild(dot);
-      }
 
       if (item.badgeLabel) {
         const badge = document.createElement('span');
@@ -1584,7 +1586,6 @@
         badge.textContent = item.badgeLabel;
         rowBtn.appendChild(badge);
       }
-      else itemEl.removeAttribute('data-running');
 
       const labelSegments = [];
       const metaNodes = [];
@@ -2028,22 +2029,42 @@
       const taskText = taskBanner.querySelector('.agyloom-task-banner-text');
       const activeCatsEl = taskBanner.querySelector('.agyloom-task-active-cats');
       if (taskText) {
-        const toolWord = model.toolCount === 1 ? 'tool' : 'tools';
         const bannerLabel = hasWaitingInput
           ? 'Waiting for your input'
           : (isDisplayRunning
             ? 'Working on your task'
-            : (model.toolCount > 0
-              ? `Done · Used ${model.toolCount} ${toolWord}`
-              : (model.duration ? `Thought for ${model.duration}` : 'Thought')));
+            : 'Completed');
         if (taskText.textContent !== bannerLabel) taskText.textContent = bannerLabel;
         if (isDisplayRunning || hasWaitingInput) taskText.classList.add('agyloom-shimmer-text');
         else taskText.classList.remove('agyloom-shimmer-text');
       }
       if (activeCatsEl) {
-        const catsText = (isDisplayRunning || hasWaitingInput) && activeKinds.length > 0
-          ? `· ${activeKinds.map(k => k.label).join(' · ')}`
-          : '';
+        let catsText = '';
+        if ((isDisplayRunning || hasWaitingInput) && activeKinds.length > 0) {
+          catsText = `· ${activeKinds.map(k => k.label).join(' · ')}`;
+        } else if (!isDisplayRunning && !hasWaitingInput) {
+          if (model.toolCount > 0) {
+            const counts = new Map();
+            for (const p of model.phases) {
+              for (const c of p.children) {
+                const k = c.special === 'skill' ? 'skill' : (c.special === 'mcp' ? 'mcp' : (c.cat || 'other'));
+                counts.set(k, (counts.get(k) || 0) + 1);
+              }
+            }
+            const topParts = Array.from(counts.entries())
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 3)
+              .map(([k, n]) => `${KIND_DISPLAY_NAMES[k] || 'Tool'} ×${n}`);
+            const phaseCount = model.phases.length;
+            const summaryParts = [];
+            if (phaseCount > 0) summaryParts.push(`${phaseCount} ${phaseCount === 1 ? 'phase' : 'phases'}`);
+            summaryParts.push(...topParts);
+            catsText = `· ${summaryParts.join(' · ')}`;
+          } else {
+            const totalChars = model.phases.reduce((sum, p) => sum + (p.thinkingText ? p.thinkingText.length : 0), 0);
+            if (totalChars > 0) catsText = `· ${totalChars} chars reasoning`;
+          }
+        }
         if (activeCatsEl.textContent !== catsText) activeCatsEl.textContent = catsText;
       }
     }
@@ -2222,7 +2243,7 @@
 
           const iconWrap = document.createElement('span');
           iconWrap.className = 'agyloom-think-icon';
-          iconWrap.innerHTML = ICONS.thinking;
+          iconWrap.innerHTML = renderStatusGlyphHtml('thinking');
 
           const titleSpan = document.createElement('span');
           titleSpan.className = 'agyloom-think-title';
@@ -2482,7 +2503,7 @@
 
     return {
       injected: true,
-      version: '0.2.5-a',
+      version: '0.2.9-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3296,7 +3317,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.5-a',
+    version: '0.2.9-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

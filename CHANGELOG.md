@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.9-a] - 2026-12-16
+
+### Fixed
+
+- Fixed parent-child hierarchy grouping in `parseStepsToModel` so silent follow-up `plannerResponse` tool batches (`thinkLen === 0`) and orphan execution steps attach directly beneath their preceding `Thought` phase instead of splitting out into standalone `• Parallel calls (N steps)` / `• Tool call` sibling nodes.
+
+### Changed
+
+- Gave every category chip in the top `.agyloom-icon-stack` persistent colorful styling (tinted backgrounds, category rings, and static official Google Gemini 4-color gradient spark for `thinking`) while preserving the rotating outer ring when running.
+- Redesigned the completed `.agyloom-task-banner` line to show `Completed` plus a non-redundant breakdown (`N phases · Category ×Count`) instead of duplicating `Used N tools`.
+- Replaced all per-step thinking and tool icons inside `.agyloom-chain-body` with the corresponding category multi-dot arrays (`.agyloom-dot-svg`), keeping them clean and static at rest and animated only while actively running.
+
 ## [0.2.5-a] - 2026-12-16
 
 ### Added
