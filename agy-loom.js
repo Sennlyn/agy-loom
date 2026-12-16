@@ -73,21 +73,39 @@
 
   const THINK_SPARK_PATH = 'M12 1.2c.25 0 .47.17.53.41c.21.79.48 1.56.8 2.31c1.23 2.86 3.39 5.02 6.25 6.25c.75.32 1.52.59 2.31.8c.24.06.41.28.41.53s-.17.47-.41.53a16 16 0 0 0-2.31.8c-2.86 1.23-5.02 3.39-6.25 6.25c-.32.75-.59 1.52-.8 2.31a.55.55 0 0 1-.53.41a.55.55 0 0 1-.53-.41a16 16 0 0 0-.8-2.31c-1.23-2.86-3.39-5.02-6.25-6.25a16 16 0 0 0-2.31-.8A.55.55 0 0 1 1.2 12c0-.25.17-.47.41-.53c.79-.21 1.56-.48 2.31-.8c2.86-1.23 5.02-3.39 6.25-6.25c.32-.75.59-1.52.8-2.31c.06-.24.28-.41.53-.41Z';
 
+  const MAT_PATHS = {
+    terminal: 'M172.31-180Q142-180 121-201t-21-51.31V-707.69Q100-738 121-759t51.31-21H787.69Q818-780 839-759t21,51.31v455.38Q860-222 839-201t-51.31,21H172.31Zm0-60H787.69q4.62,0 8.46-3.85t3.85-8.46V-640H160v387.69q0,4.62 3.85,8.46t8.46,3.85ZM300-294.23L258.23-336l103-104l-104-104L300-585.77L445.77-440L300-294.23ZM490-290v-60H710v60H490Z',
+    read: 'M330-250H630v-60H330v60Zm0-160H630v-60H330v60ZM252.31-100Q222-100 201-121t-21-51.31V-787.69Q180-818 201-839t51.31-21H570L780-650v477.69Q780-142 759-121t-51.31,21H252.31ZM540-620V-800H252.31q-4.62,0-8.46,3.85T240-787.69v615.38q0,4.62 3.85,8.46t8.46,3.85H707.69q4.62,0 8.46-3.85t3.85-8.46V-620H540Z',
+    write: 'M200-200h50.46L659.92-609.46l-50.46-50.46L200-250.46V-200Zm-60,60V-275.38L667.62-802.77q9.07-8.24 20.04-12.74T710.65-820t23.31,4.27t19.97,13.58l48.85,49.46q9.31,8.69 13.27,20T820-710.07q0,12.07-4.12,23.03T802.77-667L275.38-140H140ZM760.38-710.15l-50.23-50.23l50.23,50.23Z',
+    skill: 'M740-616.16L697.69-710l-93.84-42.31l93.84-42.31L740-888.46l42.31,93.84l93.84,42.31L782.31-710L740-616.16Zm0,544.61l-42.31-93.84l-93.84-42.31L697.69-250L740-343.84L782.31-250l93.84,42.31l-93.84,42.31L740-71.54ZM355.38-208.47L270.77-395.39L83.85-480l186.92-84.61l84.61-186.92L440-564.61L626.92-480L440-395.39L355.38-208.47Zm0-145.53l40-86l86-40l-86-40l-40-86l-40,86l-86,40l86,40l40,86Z',
+    mcp: 'M208.85-197.69H713.46q3.85,0 6.35-2.69t2.5-6.54V-383.23l36.92-15.85q18.31-6.85 29.54-23.54T800-461.15q0-21.62-11.23-38.42t-29.54-24.04l-36.92-15.23V-715.38q0-4.23-2.5-6.73t-6.35-2.5H534.92l-7.31-51.08q-3.77-25.85-22.38-43.92t-44.08-18.08q-26.08,0-44.69,18.08t-22.38,43.92l-7.31,51.08H208.46q-3.46,0-5.96,2.5t-2.5,6.73V-624q51.77,17.15 84.15,62.04t32.38,100.81q0,57.31-32.19,102.19T200-297.69v90.77q0,3.85 2.5,6.54t6.35,2.69Zm0,60q-29,0-48.92-20.12T140-206.92V-347q48-1.54 82.27-33.58t34.27-80.58q0-45.62-34.46-78.12T140-575.69V-715.38q0-28.77 20.04-49t48.42-20.23H334.69q6.62-47.92 42.15-80.5t84.31-32.58q48.15,0 83.69,32.58t42.77,80.5H713.46q28.38,0 48.61,20.23t20.23,49v136.69q34.85,14.15 56.27,46.23T860-461.15q0,39.08-21.42,70.96t-56.27,46.58v136.69q0,29-20.23,49.11t-48.61,20.12H208.85Z',
+    web: 'M332.5-129.96q-69.35-29.96-120.96-81.58T129.96-332.5T100-480.31t29.96-147.5t81.58-120.65T332.5-830.04T480.31-860t147.5,29.96t120.65,81.58t81.58,120.65T860-480.31T830.04-332.5T748.46-211.54T627.81-129.96T480.31-100T332.5-129.96ZM480-160.85q30.62-40.62 51.54-81.92t34.08-90.31H394.38q13.92,50.54 34.46,91.85T480-160.85Zm-77.46-11q-23-33-41.31-75.04t-28.46-86.19H197.08q31.69,62.31 85,104.69t120.46,56.54Zm154.92,0Q624.61-186 677.92-228.38t85-104.69H627.23q-12.08,44.54-30.39,86.58t-39.39,74.65ZM171.92-393.08H320.62q-3.77-22.31-5.46-43.73T313.46-480t1.69-43.19t5.46-43.73H171.92q-5.77,20.38-8.85,42.38T160-480t3.08,44.54t8.85,42.38Zm208.69,0H579.39q3.77-22.31 5.46-43.35T586.54-480t-1.69-43.58t-5.46-43.35H380.61q-3.77,22.31-5.46,43.35T373.46-480t1.69,43.58t5.46,43.35Zm258.77,0H788.08q5.77-20.38 8.85-42.38T800-480t-3.08-44.54t-8.85-42.38H639.38q3.77,22.31 5.46,43.73T646.54-480t-1.69,43.19t-5.46,43.73ZM627.23-626.92H762.92Q730.85-690 678.5-731.62T557.46-788.54q23,34.92 40.92,76.39t28.85,85.23Zm-232.85,0H565.62q-13.92-50.15-35.04-92.42T480-799.15q-29.46,37.54-50.58,79.81t-35.04,92.42Zm-197.31,0H332.77q10.92-43.77 28.85-85.23t40.92-76.39q-69.08,15.31-121.23,57.12t-84.23,104.5Z',
+    agent: 'M180-140V-320.85q0-29.84 21.24-51.03t51.07-21.19H707.69q29.83,0 51.07,21.24T780-320.77V-140H180ZM365.77-448.46q-77.09,0-131.43-54.34T180-634.23t54.34-131.43T365.77-820H594.23q77.09,0 131.43,54.34T780-634.23T725.66-502.8T594.23-448.46H365.77ZM240-200H720V-320.77q0-5.39-3.46-8.85t-8.85-3.46H252.31q-5.39,0-8.85,3.46T240-320.77V-200ZM365.77-508.46H594.23q52.69,0 89.23-36.54T720-634.23t-36.54-89.23T594.23-760H365.77q-52.69,0-89.23,36.54T240-634.23T276.54-545t89.23,36.54Zm24.65-101.1q9.96-9.95 9.96-24.65t-9.95-24.67t-24.65-9.96t-24.67,9.95t-9.96,24.65t9.95,24.67t24.65,9.96t24.67-9.95Zm228.46,0q9.96-9.95 9.96-24.65t-9.95-24.67t-24.65-9.96t-24.67,9.95t-9.96,24.65t9.95,24.67t24.65,9.96t24.67-9.95Z',
+    question: 'M477.92-295.77q17.15,0 28.96-11.81t11.81-28.96T506.88-365.5t-28.96-11.81T448.96-365.5t-11.81,28.96t11.81,28.96t28.96,11.81ZM449.62-439h56.31q0.38-15.08 2.08-25.92T514.69-486t12.69-19.73t20.54-22.35q31.92-31.92 45.65-54.27t13.73-50.81q0-49.92-34.08-80.5t-87.77-30.58q-48.85,0-83.5,24.88t-49.27,64.81l51.38,20.61q8.54-25.46 28.38-41.58t49.77-16.12q32.39,0 50.58,17.58T551-631.31q0,18.54-11,36.38t-33.92,38.54q-15.85,14-26.35,27.12t-17.5,26.96t-9.81,28.81T449.62-439ZM480-68.46L368.46-180H212.31Q182-180 161-201t-21-51.31V-787.69Q140-818 161-839t51.31-21H747.69Q778-860 799-839t21,51.31v535.38Q820-222 799-201t-51.31,21H591.54L480-68.46ZM212.31-240H392.77L480-152.77L567.23-240H747.69q5.39,0 8.85-3.46t3.46-8.85V-787.69q0-5.39-3.46-8.85T747.69-800H212.31q-5.39,0-8.85,3.46T200-787.69v535.38q0,5.39 3.46,8.85t8.85,3.46Z',
+    other: 'M450-130V-350h60v80H830v60H510v80H450ZM130-210v-60H350v60H130ZM290-370v-80H130v-60H290v-80h60v220H290Zm160-80v-60H830v60H450ZM610-610V-830h60v80H830v60H670v80H610ZM130-690v-60H510v60H130Z',
+    filter: 'M411.15-260v-60H548.46v60H411.15Zm-155-190v-60H703.46v60H256.16ZM140-640v-60H820v60H140Z',
+    chevronDown: 'M480-357.85L253.85-584L296-626.15l184,184l184-184L706.15-584L480-357.85Z'
+  };
+
+  function matIconSvg(pathD) {
+    return `<svg class="agyloom-mat-svg" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="${pathD}"/></svg>`;
+  }
+
   const ICONS = {
-    terminal: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="agyloom-ico-fill" x="3.2" y="4.2" width="17.6" height="15.6" rx="3.4" fill="currentColor" fill-opacity="0.16" stroke="none"/><rect x="3.2" y="4.2" width="17.6" height="15.6" rx="3.4"/><path d="m7.8 9.2 3.2 2.8-3.2 2.8"/><path d="M12.8 15h3.8"/></svg>`,
-    read: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="M14 2.8H7.2a2.2 2.2 0 0 0-2.2 2.2v14a2.2 2.2 0 0 0 2.2 2.2h9.6a2.2 2.2 0 0 0 2.2-2.2V7.8L14 2.8Z" fill="currentColor" fill-opacity="0.15" stroke="none"/><path d="M14 2.8H7.2a2.2 2.2 0 0 0-2.2 2.2v14a2.2 2.2 0 0 0 2.2 2.2h9.6a2.2 2.2 0 0 0 2.2-2.2V7.8Z"/><path d="M14 2.8v5h5"/><path d="M8.5 12.2h7"/><path d="M8.5 15.8h4.5"/></svg>`,
-    write: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="m16.2 3.6 4.2 4.2-10.6 10.6-4.8.8.8-4.8Z" fill="currentColor" fill-opacity="0.18" stroke="none"/><path d="M13 20.2h7.6"/><path d="M16.2 3.6a2.1 2.1 0 0 1 3 0l1.2 1.2a2.1 2.1 0 0 1 0 3L9.4 18.8l-4.6.9.9-4.6Z"/><path d="m14.2 5.6 4.2 4.2"/></svg>`,
-    skill: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="m12 3.2 2.1 5.4 5.4 2.1-5.4 2.1L12 18.2l-2.1-5.4-5.4-2.1 5.4-2.1Z" fill="currentColor" fill-opacity="0.2" stroke="none"/><path d="m12 3.2 2.1 5.4 5.4 2.1-5.4 2.1L12 18.2l-2.1-5.4-5.4-2.1 5.4-2.1Z"/><path d="M19 3.2v3.2"/><path d="M20.6 4.8h-3.2"/><circle cx="5.2" cy="18.2" r="1" fill="currentColor" stroke="none"/></svg>`,
-    mcp: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="M6.5 8.5h11v4a5.5 5.5 0 0 1-11 0v-4Z" fill="currentColor" fill-opacity="0.18" stroke="none"/><path d="M9.2 8.5V3.5"/><path d="M14.8 8.5V3.5"/><path d="M12 21v-3"/><path d="M6.5 8.5h11v4a5.5 5.5 0 0 1-11 0v-4Z"/><path d="M5.5 8.5h13"/></svg>`,
-    web: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ico-fill" cx="12" cy="12" r="8.6" fill="currentColor" fill-opacity="0.14" stroke="none"/><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8"/><path d="M12 3.4a13.2 13.2 0 0 1 0 17.2"/><path d="M12 3.4a13.2 13.2 0 0 0 0 17.2"/></svg>`,
-    agent: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ico-fill" cx="9.2" cy="8.2" r="3" fill="currentColor" fill-opacity="0.2" stroke="none"/><circle class="agyloom-ico-fill" cx="16.8" cy="15.8" r="2.5" fill="currentColor" fill-opacity="0.2" stroke="none"/><circle cx="9.2" cy="8.2" r="3"/><circle cx="16.8" cy="15.8" r="2.5"/><path d="M12 8.2a6.8 6.8 0 0 1 6.2 4.8"/><path d="M5.2 14.5a6.8 6.8 0 0 0 8.5 4.2"/><path d="m11.5 10.4 3.4 3.4"/></svg>`,
-    question: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="M20.5 11.8a8.2 8.2 0 0 1-8.5 8.2c-1.4 0-2.8-.4-4-1l-4 1.1 1-3.9A8.2 8.2 0 1 1 20.5 11.8Z" fill="currentColor" fill-opacity="0.15" stroke="none"/><path d="M20.5 11.8a8.2 8.2 0 0 1-8.5 8.2c-1.4 0-2.8-.4-4-1l-4 1.1 1-3.9A8.2 8.2 0 1 1 20.5 11.8Z"/><path d="m8.8 11.9 2.2 2.2 4.4-4.6"/></svg>`,
-    thinking: `<span class="agyloom-spark-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-spark-fill" d="${THINK_SPARK_PATH}" fill="currentColor" fill-opacity="0.24" stroke="none"/><path class="agyloom-spark-stroke" d="${THINK_SPARK_PATH}"/></svg><span class="agyloom-spark-prism"></span></span>`,
-    other: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ico-fill" d="M12 3.5 19 7.5v9L12 20.5 5 16.5v-9Z" fill="currentColor" fill-opacity="0.14" stroke="none"/><path d="M12 3.5 19 7.5v9L12 20.5 5 16.5v-9Z"/><circle cx="12" cy="12" r="2.6"/></svg>`,
-    chevron: `<svg class="agyloom-header-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
-    thinkChevron: `<svg class="agyloom-think-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
-    toolChevron: `<svg class="agyloom-tool-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
-    filter: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M6.5 12h11"/><path d="M9.5 18h5"/></svg>`
+    terminal: matIconSvg(MAT_PATHS.terminal),
+    read: matIconSvg(MAT_PATHS.read),
+    write: matIconSvg(MAT_PATHS.write),
+    skill: matIconSvg(MAT_PATHS.skill),
+    mcp: matIconSvg(MAT_PATHS.mcp),
+    web: matIconSvg(MAT_PATHS.web),
+    agent: matIconSvg(MAT_PATHS.agent),
+    question: matIconSvg(MAT_PATHS.question),
+    thinking: `<span class="agyloom-spark-glyph" aria-hidden="true"><svg class="agyloom-spark-solid" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${THINK_SPARK_PATH}"/></svg><span class="agyloom-spark-prism"></span></span>`,
+    other: matIconSvg(MAT_PATHS.other),
+    chevron: `<svg class="agyloom-header-chevron" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="${MAT_PATHS.chevronDown}"/></svg>`,
+    thinkChevron: `<svg class="agyloom-think-chevron" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="${MAT_PATHS.chevronDown}"/></svg>`,
+    toolChevron: `<svg class="agyloom-tool-chevron" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="${MAT_PATHS.chevronDown}"/></svg>`,
+    filter: matIconSvg(MAT_PATHS.filter)
   };
 
   const VERB_MAP = {
@@ -542,8 +560,8 @@
     if (sri?.hidden === true || NOISE_TOOLS.has(rawName)) return null;
 
     const lower = (rawName || '').toLowerCase();
-    const status = st?.status; // 2 = running, 3 = done
-    const isRunning = status === 2;
+    const status = st?.status; // 1 = pending/running, 2 = running, 3 = done
+    const isRunning = status === 1 || status === 2;
     const payloadBytes = st?.step?.value?.result?.payload?.value;
 
     const startMs = tsToMs(st?.metadata?.startedAt) || tsToMs(st?.metadata?.createdAt);
@@ -2170,7 +2188,7 @@
 
     return {
       injected: true,
-      version: '0.1.12-a',
+      version: '0.1.13-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -2984,7 +3002,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.1.12-a',
+    version: '0.1.13-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

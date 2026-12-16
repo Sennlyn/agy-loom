@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.13-a] - 2026-12-16
+
+### Changed
+
+- Replaced bordered/filled cartoon-style row icons with Antigravity's native Material Symbols (`viewBox="0 -960 960 960"`) and solid official Gemini sparkle (`thinking`), removing square/circle box borders from `.agyloom-think-icon` and `.agyloom-tool-icon`.
+- Added per-category active running animations directly on tool & thinking icons (`agyloom-prism-flow` + `agyloom-spark-breathe` on thinking, `agyloom-icon-write-sway` on write, `agyloom-icon-spin-slow` on web, `agyloom-icon-active-pulse` on terminal/read/skill/mcp/agent/question, including `status === 1 || 2`).
+
 ## [0.1.12-a] - 2026-12-16
 
 ### Improved
