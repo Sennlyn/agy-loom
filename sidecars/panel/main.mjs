@@ -43,7 +43,7 @@ function readPluginVersion() {
       }
     }
   } catch (_) {}
-  return '0.2.24-a';
+  return '0.2.26-a';
 }
 
 function parseSemver(ver) {
@@ -500,7 +500,7 @@ async function inspectLiveTelemetry() {
       enabled: ui?.isEnabled?.() ?? null,
       title: document.title,
       responses: document.querySelectorAll('[data-testid="agent-response"]').length,
-      chains: document.querySelectorAll('.agyloom-chain-root').length
+      chains: document.querySelectorAll('.agyloom-sticky-dock').length || document.querySelectorAll('.agyloom-chain-root').length
     };
   })()`;
   return evalOnRelevantTargets(expr);

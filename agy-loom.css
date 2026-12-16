@@ -160,7 +160,7 @@ html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-agyloo
 html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="thinking-collapsible-trigger"],
 html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="thinking-collapsible-content"],
 [data-agyloom-native-hidden="1"],
-[data-agyloom-replaced-turn="1"] > [data-step-list="true"] > .relative:not(:has([data-testid="planner-response-text"], [data-markdown-root]:not([data-testid="thinking-collapsible-content"] [data-markdown-root], [data-testid="worked-for-collapsible"] [data-markdown-root], [data-testid="tool-group-collapsible"] [data-markdown-root], [data-testid="ask-question-entry-readonly"] [data-markdown-root]), [data-testid="step-plan"], [data-testid="step-plan-chip"], input, textarea, select, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"]:not([data-testid="ask-question-entry-readonly"]), [data-testid*="approval"], [data-testid*="confirm"])) {
+[data-agyloom-replaced-turn="1"] > [data-step-list="true"] > .relative:not(:has([data-testid="planner-response-text"]:not([data-agyloom-native-hidden="1"]), [data-markdown-root]:not([data-testid="thinking-collapsible-content"] [data-markdown-root], [data-testid="worked-for-collapsible"] [data-markdown-root], [data-testid="tool-group-collapsible"] [data-markdown-root], [data-testid="ask-question-entry-readonly"] [data-markdown-root], [data-agyloom-native-hidden="1"] [data-markdown-root], [data-agyloom-native-hidden="1"]), [data-testid="step-plan"]:not([data-agyloom-native-hidden="1"]), [data-testid="step-plan-chip"]:not([data-agyloom-native-hidden="1"]), input, textarea, select, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"]:not([data-testid="ask-question-entry-readonly"]), [data-testid*="approval"], [data-testid*="confirm"])) {
   display: none !important;
 }
 
@@ -212,8 +212,39 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 }
 
 /* ==========================================================================
-   1. Custom Chain Root & Sticky AgyLoom Header Row
+   1. Sticky Top Dock (2 Header Rows + Pinned Step Plan) & Chain Segments
    ========================================================================== */
+
+.agyloom-sticky-dock {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 2px 0 4px 0;
+}
+
+.agyloom-sticky-dock[data-running="1"],
+.agyloom-sticky-dock[data-expanded="true"] {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: color-mix(in srgb, var(--agyloom-surface, var(--background, #ffffff)) 96%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid color-mix(in srgb, var(--agyloom-line) 70%, transparent);
+  border-radius: 8px 8px 0 0;
+}
+
+.agyloom-pinned-plan-slot {
+  padding: 0 2px 6px 2px;
+}
+
+.agyloom-pinned-plan-slot:empty {
+  display: none;
+}
+
+.agyloom-pinned-plan-slot [data-testid="step-plan"] {
+  margin: 2px 0 0 0 !important;
+}
 
 .agyloom-chain-root {
   display: flex;
@@ -223,11 +254,15 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 }
 
 .agyloom-chain-continuation {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .agyloom-chain-continuation > .agyloom-header-wrap {
   display: none !important;
+}
+
+.agyloom-chain-root[data-expanded="false"] > .agyloom-continuation-label {
+  display: none;
 }
 
 .agyloom-continuation-label {
@@ -250,6 +285,13 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   opacity: 0.75;
 }
 
+.agyloom-standalone-reply {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 4px 0 6px 0;
+}
+
 .agyloom-header-wrap {
   display: flex;
   flex-direction: column;
@@ -258,17 +300,6 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   border-radius: 8px;
   user-select: none;
   transition: background-color 0.16s ease, border-color 0.16s ease;
-}
-
-.agyloom-chain-root[data-expanded="true"] > .agyloom-header-wrap {
-  position: sticky;
-  top: 0;
-  z-index: 6;
-  background: color-mix(in srgb, var(--agyloom-surface, var(--background, #ffffff)) 97%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-bottom: 1px solid color-mix(in srgb, var(--agyloom-line) 70%, transparent);
-  border-radius: 8px 8px 0 0;
 }
 
 .agyloom-header-row {
@@ -907,7 +938,8 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 }
 
 .agyloom-chain-root[data-expanded="false"] > .agyloom-chain-body,
-.agyloom-chain-continuation[data-expanded="false"] > .agyloom-chain-body {
+.agyloom-chain-continuation[data-expanded="false"] > .agyloom-chain-body,
+.agyloom-chain-root[data-tools-only="1"][data-has-tools="0"] {
   display: none;
 }
 

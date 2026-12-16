@@ -1052,38 +1052,210 @@
     return { phases, stackItems, specials, toolCount, totalThinkSec, duration, executionId, hasFinalReplyText };
   }
 
-  function splitPhasesAtLastReply(phases) {
-    let boundaryIndex = -1;
-    for (let i = phases.length - 1; i >= 0; i--) {
-      if (String(phases[i]?.replyText || '').trim()) {
-        boundaryIndex = i;
-        break;
+  function buildTimelineSegments(phases) {
+    const segments = [];
+    let curChain = [];
+    const flushChain = () => {
+      if (curChain.length > 0) {
+        segments.push({ type: 'chain', phases: curChain });
+        curChain = [];
+      }
+    };
+
+    for (const phase of phases) {
+      const reply = String(phase?.replyText || '').trim();
+      if (!reply) {
+        curChain.push(phase);
+        continue;
+      }
+
+      if (phase.hasThinking) {
+        curChain.push({ ...phase, replyText: '', children: [] });
+      }
+      flushChain();
+      segments.push({
+        type: 'reply',
+        id: `reply_${phase.id}`,
+        replyText: reply,
+        responseStepIndex: phase.responseStepIndex
+      });
+
+      if (phase.children.length > 0) {
+        curChain.push({
+          ...phase,
+          id: `${phase.id}__post_reply`,
+          kind: 'followup',
+          hasThinking: false,
+          thinkingText: '',
+          replyText: '',
+          durSec: 0,
+          isStreaming: false,
+          children: phase.children
+        });
       }
     }
-    if (boundaryIndex < 0) return { beforeReply: phases, afterReply: [] };
 
-    const boundary = phases[boundaryIndex];
-    const beforeReply = phases.slice(0, boundaryIndex);
-    const afterReply = phases.slice(boundaryIndex + 1);
+    flushChain();
+    return segments;
+  }
 
-    if (boundary.hasThinking) {
-      beforeReply.push({ ...boundary, replyText: '', children: [] });
+  function appendInlineMarkdown(parent, text) {
+    const parts = String(text || '').split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^\s)]+\)|\*[^*\n]+\*)/g);
+    for (const part of parts) {
+      if (!part) continue;
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        const strong = document.createElement('strong');
+        strong.textContent = part.slice(2, -2);
+        parent.appendChild(strong);
+      } else if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+        const code = document.createElement('code');
+        code.className = 'whitespace-pre-wrap';
+        code.textContent = part.slice(1, -1);
+        parent.appendChild(code);
+      } else if (part.startsWith('[') && part.includes('](') && part.endsWith(')')) {
+        const m = part.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
+        if (m && /^(https?:|file:|#)/i.test(m[2])) {
+          const a = document.createElement('a');
+          a.className = 'text-link underline';
+          a.href = m[2];
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = m[1];
+          parent.appendChild(a);
+        } else {
+          parent.appendChild(document.createTextNode(part));
+        }
+      } else if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+        const em = document.createElement('em');
+        em.textContent = part.slice(1, -1);
+        parent.appendChild(em);
+      } else {
+        parent.appendChild(document.createTextNode(part));
+      }
     }
-    if (boundary.children.length > 0) {
-      afterReply.unshift({
-        ...boundary,
-        id: `${boundary.id}__after_reply`,
-        kind: 'followup',
-        hasThinking: false,
-        thinkingText: '',
-        replyText: '',
-        durSec: 0,
-        isStreaming: false,
-        children: boundary.children
-      });
+  }
+
+  function renderReplyMarkdown(containerEl, markdownText) {
+    const px = document.createElement('div');
+    px.className = 'px-2 py-1 agyloom-reply-native';
+    px.setAttribute('data-agyloom-owned', '1');
+
+    const contents = document.createElement('div');
+    contents.className = 'contents';
+    const mdRoot = document.createElement('div');
+    mdRoot.setAttribute('data-markdown-root', '');
+    mdRoot.className = 'text-base leading-relaxed select-text flex flex-col [&:not(.gap-2)>p+p]:mt-2 [&_strong]:font-semibold [&_b]:font-semibold [&_code:not(pre>code)]:bg-muted [&_code:not(pre>code)]:text-code [&_code:not(pre>code)]:rounded [&_code:not(pre>code)]:px-1 [&_code:not(pre>code)]:py-0.5 [&_code:not(pre>code)]:text-[0.9em]';
+
+    const lines = String(markdownText || '').replace(/\r\n/g, '\n').split('\n');
+    let paraLines = [];
+    let listEl = null;
+    let listTag = '';
+    let inCode = false;
+    let codeLines = [];
+
+    const flushPara = () => {
+      if (!paraLines.length) return;
+      const joined = paraLines.join(' ').trim();
+      paraLines = [];
+      if (!joined) return;
+      const p = document.createElement('p');
+      appendInlineMarkdown(p, joined);
+      mdRoot.appendChild(p);
+    };
+
+    const flushList = () => {
+      if (listEl) {
+        mdRoot.appendChild(listEl);
+        listEl = null;
+        listTag = '';
+      }
+    };
+
+    for (const line of lines) {
+      if (/^```/.test(line.trim())) {
+        flushPara();
+        flushList();
+        if (inCode) {
+          const pre = document.createElement('pre');
+          pre.className = 'my-2 overflow-x-auto rounded-lg border border-border bg-muted/40 p-2.5 text-sm';
+          const code = document.createElement('code');
+          code.textContent = codeLines.join('\n');
+          pre.appendChild(code);
+          mdRoot.appendChild(pre);
+          codeLines = [];
+          inCode = false;
+        } else {
+          inCode = true;
+        }
+        continue;
+      }
+      if (inCode) {
+        codeLines.push(line);
+        continue;
+      }
+
+      const trimmed = line.trim();
+      if (!trimmed) {
+        flushPara();
+        flushList();
+        continue;
+      }
+
+      const ulMatch = trimmed.match(/^[-*]\s+(.+)$/);
+      const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+      if (ulMatch || olMatch) {
+        flushPara();
+        const tag = ulMatch ? 'ul' : 'ol';
+        if (!listEl || listTag !== tag) {
+          flushList();
+          listEl = document.createElement(tag);
+          listEl.className = tag === 'ul' ? 'my-1.5 list-disc pl-5 space-y-1' : 'my-1.5 list-decimal pl-5 space-y-1';
+          listTag = tag;
+        }
+        const li = document.createElement('li');
+        appendInlineMarkdown(li, (ulMatch || olMatch)[1]);
+        listEl.appendChild(li);
+        continue;
+      }
+
+      flushList();
+      const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+      if (hMatch) {
+        flushPara();
+        const h = document.createElement(hMatch[1].length <= 2 ? 'h3' : 'h4');
+        h.className = 'mt-2 mb-1 font-semibold';
+        appendInlineMarkdown(h, hMatch[2]);
+        mdRoot.appendChild(h);
+        continue;
+      }
+
+      const quoteMatch = trimmed.match(/^>\s?(.*)$/);
+      if (quoteMatch) {
+        flushPara();
+        const bq = document.createElement('blockquote');
+        bq.className = 'my-1.5 border-l-2 border-border pl-3 text-muted-foreground';
+        appendInlineMarkdown(bq, quoteMatch[1]);
+        mdRoot.appendChild(bq);
+        continue;
+      }
+
+      paraLines.push(trimmed);
     }
 
-    return { beforeReply, afterReply };
+    if (inCode && codeLines.length) {
+      const pre = document.createElement('pre');
+      pre.className = 'my-2 overflow-x-auto rounded-lg border border-border bg-muted/40 p-2.5 text-sm';
+      const code = document.createElement('code');
+      code.textContent = codeLines.join('\n');
+      pre.appendChild(code);
+      mdRoot.appendChild(pre);
+    }
+    flushPara();
+    flushList();
+
+    contents.appendChild(mdRoot);
+    px.appendChild(contents);
+    containerEl.replaceChildren(px);
   }
 
   function recordSpecial(specialsMap, item) {
@@ -1436,7 +1608,8 @@
         executionId,
         thinkStreams: new Map(),
         headerSig: '',
-        bodyEls: new Map()
+        bodyEls: new Map(),
+        segmentStates: new Map()
       };
       turnStates.set(respEl, ts);
     } else if (executionId && !ts.executionId) {
@@ -1462,22 +1635,25 @@
     return ts;
   }
 
-  function getContinuationTurnState(baseTs) {
-    if (baseTs.continuationState) return baseTs.continuationState;
-    const continuation = {
-      bodyEls: new Map(),
-      thinkStreams: new Map(),
-      headerSig: ''
-    };
-    for (const key of ['expanded', 'toolsOnly', 'executionId', 'expandedCards', 'collapsedThinks', 'autoCollapsedOnReply', 'userInteractedExpanded']) {
-      Object.defineProperty(continuation, key, {
-        enumerable: true,
-        get: () => baseTs[key],
-        set: value => { baseTs[key] = value; }
-      });
+  function getSegmentTurnState(baseTs, segKey) {
+    if (!baseTs.segmentStates) baseTs.segmentStates = new Map();
+    let segState = baseTs.segmentStates.get(segKey);
+    if (!segState) {
+      segState = {
+        bodyEls: new Map(),
+        thinkStreams: new Map(),
+        headerSig: ''
+      };
+      for (const key of ['expanded', 'toolsOnly', 'executionId', 'expandedCards', 'collapsedThinks', 'autoCollapsedOnReply', 'userInteractedExpanded']) {
+        Object.defineProperty(segState, key, {
+          enumerable: true,
+          get: () => baseTs[key],
+          set: value => { baseTs[key] = value; }
+        });
+      }
+      baseTs.segmentStates.set(segKey, segState);
     }
-    baseTs.continuationState = continuation;
-    return continuation;
+    return segState;
   }
 
   function persistTurnExpanded(ts, val, opts = {}) {
@@ -1520,11 +1696,24 @@
     return false;
   }
 
-  function containsFinalReply(el) {
+  function isStepHiddenReply(node, hiddenSteps) {
+    if (!hiddenSteps || hiddenSteps.size === 0 || !node) return false;
+    const stepEl = node.closest?.('[data-step-index]');
+    const idx = stepEl?.getAttribute?.('data-step-index');
+    return Boolean(idx && hiddenSteps.has(String(idx)));
+  }
+
+  function containsFinalReply(el, hiddenSteps = null) {
     if (!el || el.nodeType !== 1) return false;
-    if (el.querySelector('[data-testid="planner-response-text"]')) return true;
+    const prNodes = el.querySelectorAll('[data-testid="planner-response-text"]');
+    for (const pr of prNodes) {
+      if (isStepHiddenReply(pr, hiddenSteps)) continue;
+      return true;
+    }
     const mds = el.querySelectorAll('[data-markdown-root]');
     for (const md of mds) {
+      if (md.closest('[data-testid="planner-response-text"]') && isStepHiddenReply(md, hiddenSteps)) continue;
+      if (isStepHiddenReply(md, hiddenSteps) && !el.querySelector('[data-step-index]:not([data-agyloom-native-hidden="1"])')) continue;
       if (!isMarkdownInsideThinkingOrTools(md, el)) {
         return true;
       }
@@ -1546,13 +1735,15 @@
     return false;
   }
 
-  function containsStepPlan(el) {
-    if (!el || el.nodeType !== 1) return false;
+  function containsStepPlan(el, hideStepPlan = false) {
+    if (!el || el.nodeType !== 1 || hideStepPlan) return false;
     return Boolean(el.querySelector('[data-testid="step-plan"], [data-testid="step-plan-chip"]'));
   }
 
-  function containsPreservedNative(el) {
-    return containsFinalReply(el) || containsInteractivePrompt(el) || containsStepPlan(el);
+  function containsPreservedNative(el, opts = {}) {
+    return containsFinalReply(el, opts.hiddenReplySteps) ||
+      containsInteractivePrompt(el) ||
+      containsStepPlan(el, opts.hideStepPlan);
   }
 
   function enhanceAnsweredQuestionCards(respEl) {
@@ -1584,16 +1775,41 @@
     }
   }
 
-  function markNativeHidden(respEl) {
+  function markNativeHidden(respEl, opts = null) {
     enhanceAnsweredQuestionCards(respEl);
+    const resolvedOpts = opts || respEl.__agyloomHideOpts || {};
+    if (opts) respEl.__agyloomHideOpts = opts;
+    const hiddenSteps = resolvedOpts.hiddenReplySteps instanceof Set ? resolvedOpts.hiddenReplySteps : null;
+    const hideStepPlan = Boolean(resolvedOpts.hideStepPlan);
+
     const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
     if (!stepList) return;
+
+    // Explicitly hide native step-plan & chip inside stepList when pinned in top dock
+    if (hideStepPlan) {
+      stepList.querySelectorAll('[data-testid="step-plan"], [data-testid="step-plan-chip"]').forEach((p) => {
+        p.setAttribute('data-agyloom-native-hidden', '1');
+      });
+    }
+
+    // Hide native intermediate replies that are rendered as standalone timeline blocks above stepList
+    if (hiddenSteps && hiddenSteps.size > 0) {
+      stepList.querySelectorAll('[data-step-index]').forEach((stepNode) => {
+        const idx = stepNode.getAttribute('data-step-index');
+        if (!idx || !hiddenSteps.has(String(idx))) return;
+        const pr = stepNode.querySelector('[data-testid="planner-response-text"]') || stepNode;
+        if (!containsInteractivePrompt(pr)) {
+          pr.setAttribute('data-agyloom-native-hidden', '1');
+        }
+      });
+    }
+
     for (const child of stepList.children) {
       if (child.hasAttribute('data-agyloom-owned')) continue;
       const hasCollapsible = Boolean(
         child.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]')
       );
-      const keepVisible = containsPreservedNative(child);
+      const keepVisible = containsPreservedNative(child, resolvedOpts);
 
       if (keepVisible) {
         if (child.hasAttribute('data-agyloom-native-hidden')) {
@@ -1606,8 +1822,8 @@
           const tid = sub.getAttribute('data-testid');
           if (tid === 'thinking-collapsible-content') {
             const box = sub.closest('.overflow-y-auto') || sub.closest('.relative');
-            const hideBox = (box && box !== child && child.contains(box) && !containsPreservedNative(box)) ? box : sub;
-            if (hideBox && !containsPreservedNative(hideBox)) {
+            const hideBox = (box && box !== child && child.contains(box) && !containsPreservedNative(box, resolvedOpts)) ? box : sub;
+            if (hideBox && !containsPreservedNative(hideBox, resolvedOpts)) {
               hideBox.setAttribute('data-agyloom-native-hidden', '1');
             }
             continue;
@@ -1615,26 +1831,27 @@
           const rel = (tid === 'thinking-collapsible-trigger' || tid === 'tool-group-collapsible')
             ? sub.closest('.relative')
             : null;
-          const hideTarget = (rel && rel !== child && child.contains(rel) && !containsPreservedNative(rel))
+          const hideTarget = (rel && rel !== child && child.contains(rel) && !containsPreservedNative(rel, resolvedOpts))
             ? rel
             : sub;
-          if (hideTarget && !containsPreservedNative(hideTarget)) {
+          if (hideTarget && !containsPreservedNative(hideTarget, resolvedOpts)) {
             hideTarget.setAttribute('data-agyloom-native-hidden', '1');
           }
-          if (hideTarget === sub && sub.nextElementSibling && !containsPreservedNative(sub.nextElementSibling)) {
+          if (hideTarget === sub && sub.nextElementSibling && !containsPreservedNative(sub.nextElementSibling, resolvedOpts)) {
             sub.nextElementSibling.setAttribute('data-agyloom-native-hidden', '1');
           }
         }
-        if (containsStepPlan(child)) {
-          for (const planEl of child.querySelectorAll('[data-testid="step-plan"]')) {
-            const siblings = planEl.parentElement ? planEl.parentElement.children : [];
-            for (const sib of siblings) {
-              if (sib === planEl || containsPreservedNative(sib)) continue;
-              sib.setAttribute('data-agyloom-native-hidden', '1');
-            }
+        for (const planEl of child.querySelectorAll('[data-testid="step-plan"]')) {
+          if (hideStepPlan) {
+            planEl.setAttribute('data-agyloom-native-hidden', '1');
+          }
+          const siblings = planEl.parentElement ? planEl.parentElement.children : [];
+          for (const sib of siblings) {
+            if (sib === planEl || containsPreservedNative(sib, resolvedOpts)) continue;
+            sib.setAttribute('data-agyloom-native-hidden', '1');
           }
         }
-      } else if (hasCollapsible || child.hasAttribute('data-step-index')) {
+      } else if (hasCollapsible || child.hasAttribute('data-step-index') || (hideStepPlan && child.querySelector('[data-testid="step-plan"], [data-testid="step-plan-chip"]'))) {
         child.setAttribute('data-agyloom-native-hidden', '1');
       } else if (child.hasAttribute('data-agyloom-native-hidden')) {
         child.removeAttribute('data-agyloom-native-hidden');
@@ -1977,433 +2194,13 @@
     }));
   }
 
-  function renderTurnChain(respEl, model, isLatestTurn, isStreamingNow, isContinuation = false) {
-    const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
-    if (!stepList) return;
-
-    if (model.phases.length === 0) {
-      if (isContinuation) {
-        const oldContinuation = respEl.querySelector(':scope > .agyloom-chain-continuation[data-agyloom-owned="1"]');
-        if (oldContinuation) oldContinuation.remove();
-        const baseState = turnStates.get(respEl);
-        if (baseState?.continuationState) {
-          baseState.continuationState.bodyEls.clear();
-          baseState.continuationState.thinkStreams.clear();
-        }
-        return;
-      }
-      const hasNativeChain = Boolean(respEl.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]'));
-      if (!hasNativeChain) respEl.removeAttribute('data-agyloom-replaced-turn');
-      const old = respEl.querySelector(':scope > .agyloom-chain-root:not(.agyloom-chain-continuation)[data-agyloom-owned="1"]');
-      if (old) old.remove();
-      return;
-    }
-
-    respEl.setAttribute('data-agyloom-replaced-turn', '1');
-    markNativeHidden(respEl);
-
-    const baseTs = getTurnState(respEl, model.executionId, loomConfig.defaultExpanded ? isLatestTurn : false);
-    const ts = isContinuation ? getContinuationTurnState(baseTs) : baseTs;
-    let root = isContinuation
-      ? respEl.querySelector(':scope > .agyloom-chain-continuation[data-agyloom-owned="1"]')
-      : respEl.querySelector(':scope > .agyloom-chain-root:not(.agyloom-chain-continuation)[data-agyloom-owned="1"]');
-    let headerWrap;
-    let headerRow;
-    let taskBanner;
-    let bodyEl;
-    const syncContinuationState = () => {
-      const continuationRoot = respEl.querySelector(':scope > .agyloom-chain-continuation[data-agyloom-owned="1"]');
-      if (!continuationRoot) return;
-      continuationRoot.setAttribute('data-expanded', baseTs.expanded ? 'true' : 'false');
-      if (baseTs.toolsOnly) continuationRoot.setAttribute('data-tools-only', '1');
-      else continuationRoot.removeAttribute('data-tools-only');
-    };
-
-    if (!root) {
-      root = document.createElement('div');
-      root.className = isContinuation ? 'agyloom-chain-root agyloom-chain-continuation' : 'agyloom-chain-root';
-      if (isContinuation) root.setAttribute('data-agyloom-continuation', '1');
-      root.setAttribute('data-agyloom-owned', '1');
-
-      headerWrap = document.createElement('div');
-      headerWrap.className = 'agyloom-header-wrap';
-      headerWrap.setAttribute('data-agyloom-owned', '1');
-
-      headerRow = document.createElement('div');
-      headerRow.className = 'agyloom-header-row';
-      headerRow.setAttribute('data-agyloom-owned', '1');
-
-      taskBanner = document.createElement('button');
-      taskBanner.type = 'button';
-      taskBanner.className = 'agyloom-task-banner';
-      taskBanner.setAttribute('data-agyloom-owned', '1');
-
-      const statusCluster = document.createElement('span');
-      statusCluster.className = 'agyloom-status-cluster';
-      const taskText = document.createElement('span');
-      taskText.className = 'agyloom-task-banner-text';
-      const activeCatsEl = document.createElement('span');
-      activeCatsEl.className = 'agyloom-task-active-cats';
-      taskBanner.appendChild(statusCluster);
-      taskBanner.appendChild(taskText);
-      taskBanner.appendChild(activeCatsEl);
-      taskBanner.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        persistTurnExpanded(ts, !ts.expanded, { userAction: true, autoCollapse: false });
-        root.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
-        syncContinuationState();
-      });
-
-      headerWrap.appendChild(headerRow);
-      headerWrap.appendChild(taskBanner);
-
-      bodyEl = document.createElement('div');
-      bodyEl.className = 'agyloom-chain-body';
-      bodyEl.setAttribute('data-agyloom-owned', '1');
-      if (typeof ResizeObserver === 'function') {
-        const ro = new ResizeObserver(() => scheduleTreeBalance(bodyEl));
-        ro.observe(bodyEl);
-      }
-
-      root.appendChild(headerWrap);
-      if (isContinuation) {
-        const continuationLabel = document.createElement('div');
-        continuationLabel.className = 'agyloom-continuation-label';
-        continuationLabel.setAttribute('data-agyloom-owned', '1');
-        continuationLabel.textContent = 'Thinking continued';
-        root.appendChild(continuationLabel);
-      }
-      root.appendChild(bodyEl);
-      if (isContinuation) respEl.insertBefore(root, stepList.nextSibling);
-      else respEl.insertBefore(root, stepList);
-    } else {
-      headerWrap = root.querySelector(':scope > .agyloom-header-wrap');
-      headerRow = headerWrap ? headerWrap.querySelector(':scope > .agyloom-header-row') : root.querySelector(':scope > .agyloom-header-row');
-      taskBanner = headerWrap ? headerWrap.querySelector(':scope > .agyloom-task-banner') : null;
-      bodyEl = root.querySelector(':scope > .agyloom-chain-body');
-      const correctlyPlaced = isContinuation ? root === respEl.lastElementChild : root.nextSibling === stepList;
-      if (root.parentElement !== respEl || !correctlyPlaced) {
-        if (isContinuation) respEl.appendChild(root);
-        else respEl.insertBefore(root, stepList);
-      }
-    }
-
-    const isTurnRunning = Boolean(isLatestTurn && isStreamingNow);
-    const statusPhases = model.allPhases || model.phases;
-    const hasRunningPhase = statusPhases.some(p => p.isStreaming);
-    const hasRunningTool = statusPhases.some(p => p.children.some(c => c.isRunning));
-    const hasWaitingInput = statusPhases.some(p => p.children.some(c => c.cat === 'question' && c.isRunning));
-
-    let hasFinalReplyInDom = false;
-    for (const child of stepList.children) {
-      if (child.hasAttribute('data-agyloom-owned')) continue;
-      if (containsFinalReply(child) && (child.textContent || '').trim().length > 0) {
-        hasFinalReplyInDom = true;
-        break;
-      }
-    }
-
-    const chainFinishedAndReplying = Boolean(
-      model.phases.length > 0 &&
-      !hasRunningPhase &&
-      !hasRunningTool &&
-      !hasWaitingInput &&
-      customStepQueue.length === 0 &&
-      (model.hasFinalReplyText || (!isStreamingNow && hasFinalReplyInDom))
-    );
-
-    if (!isContinuation && loomConfig.collapseOnReply && chainFinishedAndReplying && !ts.userInteractedExpanded && !ts.autoCollapsedOnReply) {
-      persistTurnExpanded(ts, false, { autoCollapse: true });
-      ts.thinkStreams.forEach((tObj) => {
-        if (tObj.inQueue) {
-          tObj.inQueue = false;
-          tObj.shownLen = tObj.targetText.length;
-          if (tObj.containerEl?.isConnected) renderThinkingProse(tObj.containerEl, tObj.targetText);
-        }
-      });
-    } else if ((hasRunningPhase || hasRunningTool) && ts.autoCollapsedOnReply && !ts.userInteractedExpanded) {
-      persistTurnExpanded(ts, loomConfig.defaultExpanded ? isLatestTurn : false, { autoCollapse: false });
-    }
-
-    root.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
-    if (ts.toolsOnly) root.setAttribute('data-tools-only', '1');
-    else root.removeAttribute('data-tools-only');
-    syncContinuationState();
-
-    // 1. Header Row + Task Status Row
-    const visibleItems = model.stackItems.length > MAX_VISIBLE_ICONS
-      ? model.stackItems.slice(-MAX_VISIBLE_ICONS)
-      : model.stackItems;
-    const overflowCount = Math.max(0, model.stackItems.length - visibleItems.length);
-    const specialsSig = loomConfig.showSpecialBadges
-      ? model.specials.map(s => `${s.key}:${s.count}`).join(',')
-      : 'hidden';
-    const thinkCount = (model.allPhases || model.phases).filter(p => p.hasThinking).length;
-    const headerSig = `${isTurnRunning ? 1 : 0}|${model.toolCount}|${thinkCount}|${overflowCount}|${visibleItems.map(i => i.cat).join(',')}|${specialsSig}`;
-
-    const existingFilter = headerRow.querySelector('.agyloom-filter-btn');
-    if (existingFilter) {
-      existingFilter.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
-    }
-
-    if (taskBanner) {
-      const hasBufferedReveal = isLatestTurn && (
-        textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0 || rowLabelQueue.length > 0
-      );
-      const isDisplayRunning = Boolean(isTurnRunning || hasBufferedReveal);
-      const hasWaitingInput = Boolean(
-        isLatestTurn && statusPhases.some(p => p.children.some(c => c.cat === 'question' && c.isRunning))
-      );
-      taskBanner.setAttribute('data-running', (isDisplayRunning || hasWaitingInput) ? '1' : '0');
-      taskBanner.setAttribute('data-waiting', hasWaitingInput ? '1' : '0');
-
-      const activeKinds = isLatestTurn
-        ? collectActiveIndicators(model, isDisplayRunning, hasWaitingInput)
-        : [];
-      const statusCluster = taskBanner.querySelector('.agyloom-status-cluster');
-      if (statusCluster) {
-        const shownKinds = activeKinds.slice(0, 4);
-        const overflowKinds = Math.max(0, activeKinds.length - shownKinds.length);
-        const statusSig = (isDisplayRunning || hasWaitingInput)
-          ? `run:${shownKinds.map(k => k.kind).join(',')}+${overflowKinds}`
-          : 'done';
-        if (taskBanner.dataset.agyloomStatusSig !== statusSig) {
-          taskBanner.dataset.agyloomStatusSig = statusSig;
-          statusCluster.textContent = '';
-          if (!isDisplayRunning && !hasWaitingInput) {
-            const g = document.createElement('span');
-            g.className = 'agyloom-state-glyph';
-            g.setAttribute('data-kind', 'done');
-            g.title = 'Completed';
-            g.innerHTML = renderStatusGlyphHtml('done');
-            statusCluster.appendChild(g);
-          } else {
-            for (const k of shownKinds) {
-              const g = document.createElement('span');
-              g.className = 'agyloom-state-glyph';
-              g.setAttribute('data-kind', k.kind);
-              g.setAttribute('data-active', '1');
-              g.title = k.tooltip;
-              g.innerHTML = renderStatusGlyphHtml(k.kind);
-              statusCluster.appendChild(g);
-            }
-            if (overflowKinds > 0) {
-              const more = document.createElement('span');
-              more.className = 'agyloom-cluster-more';
-              more.textContent = `+${overflowKinds}`;
-              more.title = activeKinds.slice(4).map(k => k.tooltip).join('\n');
-              statusCluster.appendChild(more);
-            }
-          }
-        } else if (isDisplayRunning || hasWaitingInput) {
-          const glyphs = statusCluster.querySelectorAll(':scope > .agyloom-state-glyph[data-kind]');
-          shownKinds.forEach((k, idx) => {
-            if (glyphs[idx] && glyphs[idx].title !== k.tooltip) {
-              glyphs[idx].title = k.tooltip;
-            }
-          });
-        }
-      }
-
-      const taskText = taskBanner.querySelector('.agyloom-task-banner-text');
-      const activeCatsEl = taskBanner.querySelector('.agyloom-task-active-cats');
-      if (taskText) {
-        const bannerLabel = hasWaitingInput
-          ? 'Waiting for your input'
-          : (isDisplayRunning
-            ? 'Working on your task'
-            : 'Completed');
-        if (taskText.textContent !== bannerLabel) taskText.textContent = bannerLabel;
-        if (isDisplayRunning || hasWaitingInput) taskText.classList.add('agyloom-shimmer-text');
-        else taskText.classList.remove('agyloom-shimmer-text');
-      }
-      if (activeCatsEl) {
-        let catsText = '';
-        if ((isDisplayRunning || hasWaitingInput) && activeKinds.length > 0) {
-          catsText = `· ${activeKinds.map(k => k.label).join(' · ')}`;
-        } else if (!isDisplayRunning && !hasWaitingInput) {
-          if (model.toolCount > 0) {
-            const counts = new Map();
-            for (const p of model.phases) {
-              for (const c of p.children) {
-                const k = c.special === 'skill' ? 'skill' : (c.special === 'mcp' ? 'mcp' : (c.cat || 'other'));
-                counts.set(k, (counts.get(k) || 0) + 1);
-              }
-            }
-            const topParts = Array.from(counts.entries())
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 3)
-              .map(([k, n]) => `${KIND_DISPLAY_NAMES[k] || 'Tool'} ×${n}`);
-            const phaseCount = model.phases.length;
-            const summaryParts = [];
-            if (phaseCount > 0) summaryParts.push(`${phaseCount} ${phaseCount === 1 ? 'phase' : 'phases'}`);
-            summaryParts.push(...topParts);
-            catsText = `· ${summaryParts.join(' · ')}`;
-          } else {
-            const totalChars = model.phases.reduce((sum, p) => sum + (p.thinkingText ? p.thinkingText.length : 0), 0);
-            if (totalChars > 0) catsText = `· ${totalChars} chars reasoning`;
-          }
-        }
-        if (activeCatsEl.textContent !== catsText) activeCatsEl.textContent = catsText;
-      }
-    }
-
-    if (ts.headerSig !== headerSig || headerRow.childElementCount === 0) {
-      ts.headerSig = headerSig;
-      headerRow.textContent = '';
-
-      const trigger = document.createElement('button');
-      trigger.type = 'button';
-      trigger.className = 'agyloom-header-trigger';
-      trigger.setAttribute('data-agyloom-owned', '1');
-      trigger.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        persistTurnExpanded(ts, !ts.expanded, { userAction: true, autoCollapse: false });
-        root.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
-        syncContinuationState();
-      });
-
-      const stackEl = document.createElement('span');
-      stackEl.className = 'agyloom-icon-stack';
-      if (model.toolCount === 0) {
-        const chip = document.createElement('span');
-        chip.className = 'agyloom-stack-chip';
-        chip.setAttribute('data-agyloom-cat', 'thinking');
-        if (isTurnRunning) chip.setAttribute('data-running', '1');
-        chip.innerHTML = ICONS.thinking;
-        stackEl.appendChild(chip);
-      } else {
-        if (overflowCount > 0) {
-          const ov = document.createElement('span');
-          ov.className = 'agyloom-stack-overflow';
-          ov.textContent = `+${overflowCount}`;
-          stackEl.appendChild(ov);
-        }
-        visibleItems.forEach((item, idx) => {
-          const chip = document.createElement('span');
-          chip.className = 'agyloom-stack-chip';
-          chip.setAttribute('data-agyloom-cat', item.cat);
-          if (isTurnRunning && idx === visibleItems.length - 1) {
-            chip.setAttribute('data-running', '1');
-          }
-          chip.style.zIndex = String(idx + 2);
-          chip.title = item.label;
-          chip.innerHTML = ICONS[item.cat] || ICONS.other;
-          stackEl.appendChild(chip);
-        });
-      }
-
-      const textWrap = document.createElement('span');
-      textWrap.className = 'agyloom-header-text';
-      const titleEl = document.createElement('span');
-      titleEl.className = isTurnRunning ? 'agyloom-header-title agyloom-shimmer-text' : 'agyloom-header-title';
-      const toolWord = model.toolCount === 1 ? 'tool' : 'tools';
-      titleEl.textContent = model.toolCount > 0 ? `Used ${model.toolCount} ${toolWord}` : (isTurnRunning ? 'Thinking' : 'Thought');
-      textWrap.appendChild(titleEl);
-      if (model.duration) {
-        const metaEl = document.createElement('span');
-        metaEl.className = 'agyloom-header-meta';
-        metaEl.textContent = model.duration;
-        textWrap.appendChild(metaEl);
-      }
-
-      trigger.appendChild(stackEl);
-      trigger.appendChild(textWrap);
-      trigger.insertAdjacentHTML('beforeend', ICONS.chevron);
-      headerRow.appendChild(trigger);
-
-      if (model.toolCount > 0) {
-        const filterBtn = document.createElement('button');
-        filterBtn.type = 'button';
-        filterBtn.className = 'agyloom-filter-btn';
-        filterBtn.setAttribute('data-agyloom-owned', '1');
-        filterBtn.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
-        filterBtn.title = ts.toolsOnly
-          ? 'Showing tool calls only (click to show thinking)'
-          : 'Click to show tool calls only (hide thinking prose)';
-        filterBtn.innerHTML = ICONS.filter;
-        filterBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          persistTurnToolsOnly(ts, !ts.toolsOnly);
-          if (ts.toolsOnly && !ts.expanded) {
-            persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
-            root.setAttribute('data-expanded', 'true');
-          }
-          if (ts.toolsOnly) root.setAttribute('data-tools-only', '1');
-          else root.removeAttribute('data-tools-only');
-          syncContinuationState();
-          filterBtn.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
-        });
-        headerRow.appendChild(filterBtn);
-      }
-
-      if (loomConfig.showSpecialBadges && model.specials.length > 0) {
-        const strip = document.createElement('span');
-        strip.className = 'agyloom-special-strip';
-        strip.setAttribute('data-agyloom-owned', '1');
-
-        for (const sp of model.specials) {
-          const chip = document.createElement('button');
-          chip.type = 'button';
-          chip.className = 'agyloom-special-chip';
-          chip.setAttribute('data-agyloom-owned', '1');
-          chip.setAttribute('data-kind', sp.kind);
-          const prefix = sp.kind === 'skill' ? 'Skill' : 'MCP';
-          chip.title = sp.count > 1
-            ? `${prefix}: ${sp.fullLabel} (×${sp.count}) — Click to locate`
-            : `${prefix}: ${sp.fullLabel} — Click to locate`;
-          chip.setAttribute('aria-label', chip.title);
-          chip.innerHTML = sp.kind === 'skill' ? ICONS.skill : ICONS.mcp;
-
-          chip.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (!ts.expanded) {
-              persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
-              root.setAttribute('data-expanded', 'true');
-              syncContinuationState();
-            }
-            const targets = bodyEl.querySelectorAll(`.agyloom-tool-item[data-special-key="${CSS.escape(sp.key)}"]`);
-            if (targets.length) {
-              targets[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
-              for (const el of targets) {
-                el.removeAttribute('data-agyloom-pulse');
-                void el.offsetWidth;
-                el.setAttribute('data-agyloom-pulse', '1');
-                setTimeout(() => el.removeAttribute('data-agyloom-pulse'), 1150);
-              }
-            }
-          });
-          strip.appendChild(chip);
-        }
-        headerRow.appendChild(strip);
-      }
-    } else {
-      const textWrap = headerRow.querySelector('.agyloom-header-text');
-      if (textWrap) {
-        let metaEl = textWrap.querySelector('.agyloom-header-meta');
-        if (model.duration) {
-          if (!metaEl) {
-            metaEl = document.createElement('span');
-            metaEl.className = 'agyloom-header-meta';
-            textWrap.appendChild(metaEl);
-          }
-          if (metaEl.textContent !== model.duration) metaEl.textContent = model.duration;
-        } else if (metaEl) {
-          metaEl.remove();
-        }
-      }
-    }
-
-    // 2. Reconcile Schema B Two-Column Tree (Left: Trunk = Thought + Direct Tools, Right: Derived Follow-up Branches)
+  function reconcileChainBody(bodyEl, chainPhases, ts, isLatestTurn, isStreamingNow) {
+    // Reconcile Schema B Two-Column Tree (Left: Trunk = Thought + Direct Tools, Right: Derived Follow-up Branches)
     const shouldAnimateNew = (performance.now() - mountedAt > 400) && isLatestTurn && isStreamingNow;
     const validIds = new Set();
 
     const treeUnits = [];
-    for (const phase of model.phases) {
+    for (const phase of chainPhases) {
       const previous = treeUnits[treeUnits.length - 1];
       const canAttachFollowup = !phase.hasThinking && !phase.replyText && phase.kind === 'followup' &&
         previous && !previous.lead.replyText;
@@ -2613,7 +2410,6 @@
       validIds.add(unit.key);
       let unitEl = ts.bodyEls.get(unit.key);
       let trunkEl;
-      let gutterEl;
       let branchesEl;
 
       if (!unitEl) {
@@ -2681,6 +2477,597 @@
     }
   }
 
+  function renderTurnTimeline(respEl, model, isLatestTurn, isStreamingNow) {
+    const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
+    if (!stepList) return;
+
+    const cleanupOwned = () => {
+      respEl.querySelectorAll(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"], :scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"]').forEach(el => el.remove());
+      const prevTs = turnStates.get(respEl);
+      if (prevTs?.segmentStates) prevTs.segmentStates.clear();
+    };
+
+    if (model.phases.length === 0) {
+      const hasNativeChain = Boolean(respEl.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]'));
+      if (!hasNativeChain) respEl.removeAttribute('data-agyloom-replaced-turn');
+      cleanupOwned();
+      respEl.__agyloomHideOpts = null;
+      return;
+    }
+
+    respEl.setAttribute('data-agyloom-replaced-turn', '1');
+    const ts = getTurnState(respEl, model.executionId, loomConfig.defaultExpanded ? isLatestTurn : false);
+
+    // Build chronological segments: [chain0, standaloneReply0, chain1, standaloneReply1, ...]
+    const segments = buildTimelineSegments(model.phases);
+
+    // Identify whether the final reply segment is visibly rendered at top level of native stepList
+    let nativeKeptReplySeg = null;
+    const replySegIndices = [];
+    segments.forEach((seg, idx) => {
+      if (seg.type === 'reply') replySegIndices.push(idx);
+    });
+    if (replySegIndices.length > 0) {
+      const lastReplyIdx = replySegIndices[replySegIndices.length - 1];
+      const cand = segments[lastReplyIdx];
+      const candStepNode = cand.responseStepIndex !== null && cand.responseStepIndex !== undefined
+        ? stepList.querySelector(`[data-step-index="${CSS.escape(String(cand.responseStepIndex))}"]`)
+        : null;
+      const inCollapsible = Boolean(candStepNode?.closest?.('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], .overflow-y-auto'));
+      if (candStepNode && !inCollapsible && (candStepNode.textContent || '').trim().length > 0) {
+        nativeKeptReplySeg = cand;
+      } else {
+        for (let k = stepList.children.length - 1; k >= 0; k--) {
+          const ch = stepList.children[k];
+          if (ch.hasAttribute('data-agyloom-owned')) continue;
+          const insideCol = ch.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]');
+          if (!insideCol && ch.querySelector('[data-markdown-root]') && (ch.textContent || '').trim().length > 0) {
+            const prefix = cand.replyText.slice(0, 14).replace(/[*`#>\[\]]/g, '').trim();
+            if (!prefix || (ch.textContent || '').includes(prefix)) {
+              nativeKeptReplySeg = cand;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    const hiddenReplySteps = new Set();
+    for (const seg of segments) {
+      if (seg.type === 'reply' && seg !== nativeKeptReplySeg && seg.responseStepIndex !== null && seg.responseStepIndex !== undefined) {
+        hiddenReplySteps.add(String(seg.responseStepIndex));
+      }
+    }
+
+    const nativePlanEl = stepList.querySelector('[data-testid="step-plan"]');
+    const hasNativePlan = Boolean(nativePlanEl);
+    markNativeHidden(respEl, { hideStepPlan: hasNativePlan, hiddenReplySteps });
+
+    // Reconcile top Sticky Dock (Header 2 lines + Pinned Step Plan)
+    let dock = respEl.querySelector(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"]');
+    let headerWrap;
+    let headerRow;
+    let taskBanner;
+    let pinnedPlanSlot;
+
+    const applyTurnVisualFlags = () => {
+      if (dock) {
+        dock.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
+        if (ts.toolsOnly) dock.setAttribute('data-tools-only', '1');
+        else dock.removeAttribute('data-tools-only');
+      }
+      respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"]').forEach((cRoot) => {
+        cRoot.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
+        if (ts.toolsOnly) cRoot.setAttribute('data-tools-only', '1');
+        else cRoot.removeAttribute('data-tools-only');
+      });
+    };
+
+    if (!dock) {
+      dock = document.createElement('div');
+      dock.className = 'agyloom-sticky-dock';
+      dock.setAttribute('data-agyloom-owned', '1');
+
+      headerWrap = document.createElement('div');
+      headerWrap.className = 'agyloom-header-wrap';
+      headerWrap.setAttribute('data-agyloom-owned', '1');
+
+      headerRow = document.createElement('div');
+      headerRow.className = 'agyloom-header-row';
+      headerRow.setAttribute('data-agyloom-owned', '1');
+
+      taskBanner = document.createElement('button');
+      taskBanner.type = 'button';
+      taskBanner.className = 'agyloom-task-banner';
+      taskBanner.setAttribute('data-agyloom-owned', '1');
+
+      const statusCluster = document.createElement('span');
+      statusCluster.className = 'agyloom-status-cluster';
+      const taskText = document.createElement('span');
+      taskText.className = 'agyloom-task-banner-text';
+      const activeCatsEl = document.createElement('span');
+      activeCatsEl.className = 'agyloom-task-active-cats';
+      taskBanner.appendChild(statusCluster);
+      taskBanner.appendChild(taskText);
+      taskBanner.appendChild(activeCatsEl);
+      taskBanner.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        persistTurnExpanded(ts, !ts.expanded, { userAction: true, autoCollapse: false });
+        applyTurnVisualFlags();
+      });
+
+      headerWrap.appendChild(headerRow);
+      headerWrap.appendChild(taskBanner);
+
+      pinnedPlanSlot = document.createElement('div');
+      pinnedPlanSlot.className = 'agyloom-pinned-plan-slot';
+      pinnedPlanSlot.setAttribute('data-agyloom-owned', '1');
+
+      dock.appendChild(headerWrap);
+      dock.appendChild(pinnedPlanSlot);
+    } else {
+      headerWrap = dock.querySelector(':scope > .agyloom-header-wrap');
+      headerRow = headerWrap?.querySelector(':scope > .agyloom-header-row');
+      taskBanner = headerWrap?.querySelector(':scope > .agyloom-task-banner');
+      pinnedPlanSlot = dock.querySelector(':scope > .agyloom-pinned-plan-slot');
+    }
+
+    // Sync pinned [data-testid="step-plan"] inside Sticky Dock
+    let hasRunningPlan = false;
+    if (pinnedPlanSlot) {
+      if (nativePlanEl) {
+        const planSig = nativePlanEl.innerHTML + '|' + (nativePlanEl.getAttribute('data-ag-sp-running') || '');
+        hasRunningPlan = Boolean(
+          nativePlanEl.getAttribute('data-ag-sp-running') === '1' ||
+          nativePlanEl.querySelector('[data-status="in_progress"], [data-testid="status-loading-spinner"]')
+        );
+        if (pinnedPlanSlot.dataset.agyloomPlanSig !== planSig) {
+          pinnedPlanSlot.dataset.agyloomPlanSig = planSig;
+          const clone = nativePlanEl.cloneNode(true);
+          clone.removeAttribute('data-agyloom-native-hidden');
+          clone.setAttribute('data-agyloom-owned', '1');
+          clone.setAttribute('data-agyloom-pinned-plan', '1');
+          clone.querySelectorAll('*').forEach(n => n.setAttribute('data-agyloom-owned', '1'));
+          pinnedPlanSlot.replaceChildren(clone);
+        }
+      } else if (pinnedPlanSlot.childElementCount > 0) {
+        pinnedPlanSlot.replaceChildren();
+        delete pinnedPlanSlot.dataset.agyloomPlanSig;
+      }
+    }
+
+    const isTurnRunning = Boolean(isLatestTurn && isStreamingNow);
+    const hasRunningPhase = model.phases.some(p => p.isStreaming);
+    const hasRunningTool = model.phases.some(p => p.children.some(c => c.isRunning));
+    const hasWaitingInput = model.phases.some(p => p.children.some(c => c.cat === 'question' && c.isRunning));
+
+    let hasFinalReplyInDom = false;
+    for (const child of stepList.children) {
+      if (child.hasAttribute('data-agyloom-owned')) continue;
+      if (containsFinalReply(child, hiddenReplySteps) && (child.textContent || '').trim().length > 0) {
+        hasFinalReplyInDom = true;
+        break;
+      }
+    }
+
+    const chainFinishedAndReplying = Boolean(
+      model.phases.length > 0 &&
+      !hasRunningPhase &&
+      !hasRunningTool &&
+      !hasWaitingInput &&
+      customStepQueue.length === 0 &&
+      (model.hasFinalReplyText || (!isStreamingNow && hasFinalReplyInDom))
+    );
+
+    if (loomConfig.collapseOnReply && chainFinishedAndReplying && !ts.userInteractedExpanded && !ts.autoCollapsedOnReply) {
+      persistTurnExpanded(ts, false, { autoCollapse: true });
+      if (ts.segmentStates) {
+        ts.segmentStates.forEach((segTs) => {
+          segTs.thinkStreams.forEach((tObj) => {
+            if (tObj.inQueue) {
+              tObj.inQueue = false;
+              tObj.shownLen = tObj.targetText.length;
+              if (tObj.containerEl?.isConnected) renderThinkingProse(tObj.containerEl, tObj.targetText);
+            }
+          });
+        });
+      }
+    } else if ((hasRunningPhase || hasRunningTool) && ts.autoCollapsedOnReply && !ts.userInteractedExpanded) {
+      persistTurnExpanded(ts, loomConfig.defaultExpanded ? isLatestTurn : false, { autoCollapse: false });
+    }
+
+    // 1. Sticky Dock Header Row + Task Banner
+    const visibleItems = model.stackItems.length > MAX_VISIBLE_ICONS
+      ? model.stackItems.slice(-MAX_VISIBLE_ICONS)
+      : model.stackItems;
+    const overflowCount = Math.max(0, model.stackItems.length - visibleItems.length);
+    const specialsSig = loomConfig.showSpecialBadges
+      ? model.specials.map(s => `${s.key}:${s.count}`).join(',')
+      : 'hidden';
+    const thinkCount = model.phases.filter(p => p.hasThinking).length;
+    const headerSig = `${isTurnRunning ? 1 : 0}|${model.toolCount}|${thinkCount}|${overflowCount}|${visibleItems.map(i => i.cat).join(',')}|${specialsSig}`;
+
+    const existingFilter = headerRow.querySelector('.agyloom-filter-btn');
+    if (existingFilter) {
+      existingFilter.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
+    }
+
+    const hasBufferedReveal = isLatestTurn && (
+      textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0 || rowLabelQueue.length > 0
+    );
+    const isDisplayRunning = Boolean(isTurnRunning || hasBufferedReveal);
+    dock.setAttribute('data-running', (isDisplayRunning || hasWaitingInput || hasRunningPlan) ? '1' : '0');
+
+    if (taskBanner) {
+      taskBanner.setAttribute('data-running', (isDisplayRunning || hasWaitingInput) ? '1' : '0');
+      taskBanner.setAttribute('data-waiting', hasWaitingInput ? '1' : '0');
+
+      const activeKinds = isLatestTurn
+        ? collectActiveIndicators(model, isDisplayRunning, hasWaitingInput)
+        : [];
+      const statusCluster = taskBanner.querySelector('.agyloom-status-cluster');
+      if (statusCluster) {
+        const shownKinds = activeKinds.slice(0, 4);
+        const overflowKinds = Math.max(0, activeKinds.length - shownKinds.length);
+        const statusSig = (isDisplayRunning || hasWaitingInput)
+          ? `run:${shownKinds.map(k => k.kind).join(',')}+${overflowKinds}`
+          : 'done';
+        if (taskBanner.dataset.agyloomStatusSig !== statusSig) {
+          taskBanner.dataset.agyloomStatusSig = statusSig;
+          statusCluster.textContent = '';
+          if (!isDisplayRunning && !hasWaitingInput) {
+            const g = document.createElement('span');
+            g.className = 'agyloom-state-glyph';
+            g.setAttribute('data-kind', 'done');
+            g.title = 'Completed';
+            g.innerHTML = renderStatusGlyphHtml('done');
+            statusCluster.appendChild(g);
+          } else {
+            for (const k of shownKinds) {
+              const g = document.createElement('span');
+              g.className = 'agyloom-state-glyph';
+              g.setAttribute('data-kind', k.kind);
+              g.setAttribute('data-active', '1');
+              g.title = k.tooltip;
+              g.innerHTML = renderStatusGlyphHtml(k.kind);
+              statusCluster.appendChild(g);
+            }
+            if (overflowKinds > 0) {
+              const more = document.createElement('span');
+              more.className = 'agyloom-cluster-more';
+              more.textContent = `+${overflowKinds}`;
+              more.title = activeKinds.slice(4).map(k => k.tooltip).join('\n');
+              statusCluster.appendChild(more);
+            }
+          }
+        } else if (isDisplayRunning || hasWaitingInput) {
+          const glyphs = statusCluster.querySelectorAll(':scope > .agyloom-state-glyph[data-kind]');
+          shownKinds.forEach((k, idx) => {
+            if (glyphs[idx] && glyphs[idx].title !== k.tooltip) {
+              glyphs[idx].title = k.tooltip;
+            }
+          });
+        }
+      }
+
+      const taskText = taskBanner.querySelector('.agyloom-task-banner-text');
+      const activeCatsEl = taskBanner.querySelector('.agyloom-task-active-cats');
+      if (taskText) {
+        const bannerLabel = hasWaitingInput
+          ? 'Waiting for your input'
+          : (isDisplayRunning
+            ? 'Working on your task'
+            : 'Completed');
+        if (taskText.textContent !== bannerLabel) taskText.textContent = bannerLabel;
+        if (isDisplayRunning || hasWaitingInput) taskText.classList.add('agyloom-shimmer-text');
+        else taskText.classList.remove('agyloom-shimmer-text');
+      }
+      if (activeCatsEl) {
+        let catsText = '';
+        if ((isDisplayRunning || hasWaitingInput) && activeKinds.length > 0) {
+          catsText = `· ${activeKinds.map(k => k.label).join(' · ')}`;
+        } else if (!isDisplayRunning && !hasWaitingInput) {
+          if (model.toolCount > 0) {
+            const counts = new Map();
+            for (const p of model.phases) {
+              for (const c of p.children) {
+                const k = c.special === 'skill' ? 'skill' : (c.special === 'mcp' ? 'mcp' : (c.cat || 'other'));
+                counts.set(k, (counts.get(k) || 0) + 1);
+              }
+            }
+            const topParts = Array.from(counts.entries())
+              .sort((a, b) => b[1] - a[1])
+              .slice(0, 3)
+              .map(([k, n]) => `${KIND_DISPLAY_NAMES[k] || 'Tool'} ×${n}`);
+            const phaseCount = model.phases.length;
+            const summaryParts = [];
+            if (phaseCount > 0) summaryParts.push(`${phaseCount} ${phaseCount === 1 ? 'phase' : 'phases'}`);
+            summaryParts.push(...topParts);
+            catsText = `· ${summaryParts.join(' · ')}`;
+          } else {
+            const totalChars = model.phases.reduce((sum, p) => sum + (p.thinkingText ? p.thinkingText.length : 0), 0);
+            if (totalChars > 0) catsText = `· ${totalChars} chars reasoning`;
+          }
+        }
+        if (activeCatsEl.textContent !== catsText) activeCatsEl.textContent = catsText;
+      }
+    }
+
+    if (ts.headerSig !== headerSig || headerRow.childElementCount === 0) {
+      ts.headerSig = headerSig;
+      headerRow.textContent = '';
+
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'agyloom-header-trigger';
+      trigger.setAttribute('data-agyloom-owned', '1');
+      trigger.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        persistTurnExpanded(ts, !ts.expanded, { userAction: true, autoCollapse: false });
+        applyTurnVisualFlags();
+      });
+
+      const stackEl = document.createElement('span');
+      stackEl.className = 'agyloom-icon-stack';
+      if (model.toolCount === 0) {
+        const chip = document.createElement('span');
+        chip.className = 'agyloom-stack-chip';
+        chip.setAttribute('data-agyloom-cat', 'thinking');
+        if (isTurnRunning) chip.setAttribute('data-running', '1');
+        chip.innerHTML = ICONS.thinking;
+        stackEl.appendChild(chip);
+      } else {
+        if (overflowCount > 0) {
+          const ov = document.createElement('span');
+          ov.className = 'agyloom-stack-overflow';
+          ov.textContent = `+${overflowCount}`;
+          stackEl.appendChild(ov);
+        }
+        visibleItems.forEach((item, idx) => {
+          const chip = document.createElement('span');
+          chip.className = 'agyloom-stack-chip';
+          chip.setAttribute('data-agyloom-cat', item.cat);
+          if (isTurnRunning && idx === visibleItems.length - 1) {
+            chip.setAttribute('data-running', '1');
+          }
+          chip.style.zIndex = String(idx + 2);
+          chip.title = item.label;
+          chip.innerHTML = ICONS[item.cat] || ICONS.other;
+          stackEl.appendChild(chip);
+        });
+      }
+
+      const textWrap = document.createElement('span');
+      textWrap.className = 'agyloom-header-text';
+      const titleEl = document.createElement('span');
+      titleEl.className = isTurnRunning ? 'agyloom-header-title agyloom-shimmer-text' : 'agyloom-header-title';
+      const toolWord = model.toolCount === 1 ? 'tool' : 'tools';
+      titleEl.textContent = model.toolCount > 0 ? `Used ${model.toolCount} ${toolWord}` : (isTurnRunning ? 'Thinking' : 'Thought');
+      textWrap.appendChild(titleEl);
+      if (model.duration) {
+        const metaEl = document.createElement('span');
+        metaEl.className = 'agyloom-header-meta';
+        metaEl.textContent = model.duration;
+        textWrap.appendChild(metaEl);
+      }
+
+      trigger.appendChild(stackEl);
+      trigger.appendChild(textWrap);
+      trigger.insertAdjacentHTML('beforeend', ICONS.chevron);
+      headerRow.appendChild(trigger);
+
+      if (model.toolCount > 0) {
+        const filterBtn = document.createElement('button');
+        filterBtn.type = 'button';
+        filterBtn.className = 'agyloom-filter-btn';
+        filterBtn.setAttribute('data-agyloom-owned', '1');
+        filterBtn.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
+        filterBtn.title = ts.toolsOnly
+          ? 'Showing tool calls only (click to show thinking)'
+          : 'Click to show tool calls only (hide thinking prose)';
+        filterBtn.innerHTML = ICONS.filter;
+        filterBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          persistTurnToolsOnly(ts, !ts.toolsOnly);
+          if (ts.toolsOnly && !ts.expanded) {
+            persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
+          }
+          applyTurnVisualFlags();
+          filterBtn.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
+        });
+        headerRow.appendChild(filterBtn);
+      }
+
+      if (loomConfig.showSpecialBadges && model.specials.length > 0) {
+        const strip = document.createElement('span');
+        strip.className = 'agyloom-special-strip';
+        strip.setAttribute('data-agyloom-owned', '1');
+
+        for (const sp of model.specials) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'agyloom-special-chip';
+          chip.setAttribute('data-agyloom-owned', '1');
+          chip.setAttribute('data-kind', sp.kind);
+          const prefix = sp.kind === 'skill' ? 'Skill' : 'MCP';
+          chip.title = sp.count > 1
+            ? `${prefix}: ${sp.fullLabel} (×${sp.count}) — Click to locate`
+            : `${prefix}: ${sp.fullLabel} — Click to locate`;
+          chip.setAttribute('aria-label', chip.title);
+          chip.innerHTML = sp.kind === 'skill' ? ICONS.skill : ICONS.mcp;
+
+          chip.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!ts.expanded) {
+              persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
+              applyTurnVisualFlags();
+            }
+            const targets = respEl.querySelectorAll(`.agyloom-tool-item[data-special-key="${CSS.escape(sp.key)}"]`);
+            if (targets.length) {
+              targets[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+              for (const el of targets) {
+                el.removeAttribute('data-agyloom-pulse');
+                void el.offsetWidth;
+                el.setAttribute('data-agyloom-pulse', '1');
+                setTimeout(() => el.removeAttribute('data-agyloom-pulse'), 1150);
+              }
+            }
+          });
+          strip.appendChild(chip);
+        }
+        headerRow.appendChild(strip);
+      }
+    } else {
+      const textWrap = headerRow.querySelector('.agyloom-header-text');
+      if (textWrap) {
+        let metaEl = textWrap.querySelector('.agyloom-header-meta');
+        if (model.duration) {
+          if (!metaEl) {
+            metaEl = document.createElement('span');
+            metaEl.className = 'agyloom-header-meta';
+            textWrap.appendChild(metaEl);
+          }
+          if (metaEl.textContent !== model.duration) metaEl.textContent = model.duration;
+        } else if (metaEl) {
+          metaEl.remove();
+        }
+      }
+    }
+
+    // 2. Reconcile interleaved Chain Segments & Standalone Reply Segments around native stepList
+    const beforeStepListNodes = [dock];
+    const afterStepListNodes = [];
+    const activeSegmentEls = new Set([dock]);
+    let seenKeptNative = false;
+    let chainCount = 0;
+
+    for (let sIdx = 0; sIdx < segments.length; sIdx++) {
+      const seg = segments[sIdx];
+      if (seg === nativeKeptReplySeg) {
+        seenKeptNative = true;
+        continue;
+      }
+
+      if (seg.type === 'reply') {
+        const segId = seg.id;
+        let replyEl = respEl.querySelector(`:scope > .agyloom-standalone-reply[data-agyloom-seg-id="${CSS.escape(segId)}"]`);
+        if (!replyEl) {
+          replyEl = document.createElement('div');
+          replyEl.className = 'agyloom-standalone-reply';
+          replyEl.setAttribute('data-agyloom-owned', '1');
+          replyEl.setAttribute('data-agyloom-seg-id', segId);
+        }
+        const nativeSelector = seg.responseStepIndex !== null && seg.responseStepIndex !== undefined
+          ? `[data-step-index="${CSS.escape(String(seg.responseStepIndex))}"] [data-testid="planner-response-text"]`
+          : '';
+        const nativeReply = nativeSelector ? stepList.querySelector(nativeSelector) : null;
+        const nativeHtml = nativeReply?.innerHTML || '';
+        const hasNativeRendered = Boolean(nativeReply && nativeHtml.trim() && (nativeReply.textContent || '').trim());
+
+        if (hasNativeRendered) {
+          const cloneSig = `native:${seg.replyText.length}:${nativeHtml}`;
+          if (replyEl.dataset.agyloomReplySig !== cloneSig) {
+            replyEl.dataset.agyloomReplySig = cloneSig;
+            const clone = nativeReply.cloneNode(true);
+            clone.removeAttribute('data-testid');
+            clone.removeAttribute('data-step-index');
+            clone.removeAttribute('data-agyloom-native-hidden');
+            clone.setAttribute('data-agyloom-owned', '1');
+            clone.classList.add('agyloom-reply-native');
+            replyEl.replaceChildren(clone);
+          }
+        } else {
+          const hasCachedNative = Boolean(replyEl.dataset.agyloomReplySig?.startsWith(`native:${seg.replyText.length}:`));
+          const mdSig = `md:${seg.replyText.length}:${seg.replyText.slice(0, 64)}:${seg.replyText.slice(-32)}`;
+          if (!hasCachedNative && replyEl.dataset.agyloomReplySig !== mdSig) {
+            replyEl.dataset.agyloomReplySig = mdSig;
+            renderReplyMarkdown(replyEl, seg.replyText);
+          }
+        }
+
+        activeSegmentEls.add(replyEl);
+        if (seenKeptNative) afterStepListNodes.push(replyEl);
+        else beforeStepListNodes.push(replyEl);
+        continue;
+      }
+
+      // Chain Segment
+      const isChainContinuation = chainCount > 0;
+      const chainKey = `chain_${chainCount}_${seg.phases[0]?.id || sIdx}`;
+      chainCount++;
+
+      let cRoot = respEl.querySelector(`:scope > .agyloom-chain-root[data-agyloom-seg-id="${CSS.escape(chainKey)}"]`);
+      let cBody;
+      if (!cRoot) {
+        cRoot = document.createElement('div');
+        cRoot.className = isChainContinuation ? 'agyloom-chain-root agyloom-chain-continuation' : 'agyloom-chain-root';
+        if (isChainContinuation) cRoot.setAttribute('data-agyloom-continuation', '1');
+        cRoot.setAttribute('data-agyloom-owned', '1');
+        cRoot.setAttribute('data-agyloom-seg-id', chainKey);
+
+        if (isChainContinuation) {
+          const continuationLabel = document.createElement('div');
+          continuationLabel.className = 'agyloom-continuation-label';
+          continuationLabel.setAttribute('data-agyloom-owned', '1');
+          continuationLabel.textContent = 'Thinking continued';
+          cRoot.appendChild(continuationLabel);
+        }
+
+        cBody = document.createElement('div');
+        cBody.className = 'agyloom-chain-body';
+        cBody.setAttribute('data-agyloom-owned', '1');
+        if (typeof ResizeObserver === 'function') {
+          const ro = new ResizeObserver(() => scheduleTreeBalance(cBody));
+          ro.observe(cBody);
+        }
+        cRoot.appendChild(cBody);
+      } else {
+        cBody = cRoot.querySelector(':scope > .agyloom-chain-body');
+      }
+
+      const chainHasTools = seg.phases.some(p => p.children.length > 0);
+      cRoot.setAttribute('data-has-tools', chainHasTools ? '1' : '0');
+
+      const segTs = getSegmentTurnState(ts, chainKey);
+      reconcileChainBody(cBody, seg.phases, segTs, isLatestTurn, isStreamingNow);
+
+      activeSegmentEls.add(cRoot);
+      if (seenKeptNative) afterStepListNodes.push(cRoot);
+      else beforeStepListNodes.push(cRoot);
+    }
+
+    // Remove stale owned nodes in respEl that are no longer part of active segments
+    respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"]').forEach((el) => {
+      if (!activeSegmentEls.has(el)) el.remove();
+    });
+
+    // Place beforeStepListNodes immediately before stepList in exact chronological order
+    let anchor = stepList;
+    for (let idx = beforeStepListNodes.length - 1; idx >= 0; idx--) {
+      const node = beforeStepListNodes[idx];
+      if (node.parentElement !== respEl || node.nextSibling !== anchor) {
+        respEl.insertBefore(node, anchor);
+      }
+      anchor = node;
+    }
+
+    // Place afterStepListNodes immediately after stepList in exact chronological order
+    let afterRef = stepList.nextSibling;
+    for (let idx = afterStepListNodes.length - 1; idx >= 0; idx--) {
+      const node = afterStepListNodes[idx];
+      if (node.parentElement !== respEl || node.nextSibling !== afterRef) {
+        respEl.insertBefore(node, afterRef);
+      }
+      afterRef = node;
+    }
+
+    applyTurnVisualFlags();
+  }
+
   const SIDEBAR_ATTRS = [
     'data-agyloom-native-hidden',
     'data-agyloom-replaced-turn',
@@ -2697,13 +3084,15 @@
     if (typeof flushAllBufferedText === 'function') {
       flushAllBufferedText();
     }
-    document.querySelectorAll('.agyloom-chain-root[data-agyloom-owned="1"]').forEach(el => el.remove());
+    document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"], .agyloom-chain-root[data-agyloom-owned="1"], .agyloom-standalone-reply[data-agyloom-owned="1"]').forEach(el => el.remove());
     document.querySelectorAll('[data-testid="agent-response"]').forEach(respEl => {
+      respEl.__agyloomHideOpts = null;
       const ts = turnStates.get(respEl);
       if (ts) {
         ts.headerSig = '';
         ts.bodyEls.clear();
         ts.thinkStreams.clear();
+        if (ts.segmentStates) ts.segmentStates.clear();
       }
     });
     for (const attr of SIDEBAR_ATTRS) {
@@ -2756,7 +3145,7 @@
     }
 
     if (!loomEnabled) {
-      if (prevEnabled || document.querySelector('.agyloom-chain-root')) {
+      if (prevEnabled || document.querySelector('.agyloom-sticky-dock, .agyloom-chain-root')) {
         teardownLoomChains();
       }
     } else {
@@ -2787,12 +3176,12 @@
 
     return {
       injected: true,
-      version: '0.2.24-a',
+      version: '0.2.26-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
       responses: responses.length,
-      chains: document.querySelectorAll('.agyloom-chain-root:not(.agyloom-chain-continuation)').length,
+      chains: document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"]').length,
       totalTools,
       skills: Array.from(skillsSet),
       mcps: Array.from(mcpsSet)
@@ -2802,13 +3191,14 @@
   function runUiAction(action) {
     if (action === 'sync_now') {
       syncAll();
-      return { ok: true, chains: document.querySelectorAll('.agyloom-chain-root:not(.agyloom-chain-continuation)').length };
+      return { ok: true, chains: document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"]').length };
     }
     if (!loomEnabled) {
       return { ok: false, reason: 'official_mode' };
     }
 
     const roots = document.querySelectorAll('.agyloom-chain-root[data-agyloom-owned="1"]');
+    const docks = document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"]');
     if (action === 'expand_all' || action === 'collapse_all') {
       const expand = action === 'expand_all';
       document.querySelectorAll('[data-testid="agent-response"]').forEach((respEl) => {
@@ -2816,7 +3206,8 @@
         if (ts) persistTurnExpanded(ts, expand, { userAction: true, autoCollapse: false });
       });
       roots.forEach(r => r.setAttribute('data-expanded', expand ? 'true' : 'false'));
-      return { ok: true, count: document.querySelectorAll('.agyloom-chain-root:not(.agyloom-chain-continuation)').length, expanded: expand };
+      docks.forEach(d => d.setAttribute('data-expanded', expand ? 'true' : 'false'));
+      return { ok: true, count: docks.length, expanded: expand };
     }
 
     if (action === 'toggle_tools_only') {
@@ -2826,27 +3217,23 @@
         if (!ts) return;
         if (nextVal === null) nextVal = !ts.toolsOnly;
         persistTurnToolsOnly(ts, nextVal);
-        const root = respEl.querySelector(':scope > .agyloom-chain-root:not(.agyloom-chain-continuation)[data-agyloom-owned="1"]');
-        const continuationRoot = respEl.querySelector(':scope > .agyloom-chain-continuation[data-agyloom-owned="1"]');
-        if (root) {
-          if (nextVal) {
-            persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
-            root.setAttribute('data-expanded', 'true');
-            root.setAttribute('data-tools-only', '1');
-          } else {
-            root.removeAttribute('data-tools-only');
-          }
-          const btn = root.querySelector('.agyloom-filter-btn');
+        const dock = respEl.querySelector(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"]');
+        const segRoots = respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"]');
+        if (nextVal && !ts.expanded) {
+          persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
+        }
+        if (dock) {
+          dock.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
+          if (nextVal) dock.setAttribute('data-tools-only', '1');
+          else dock.removeAttribute('data-tools-only');
+          const btn = dock.querySelector('.agyloom-filter-btn');
           if (btn) btn.setAttribute('data-active', nextVal ? '1' : '0');
         }
-        if (continuationRoot) {
-          if (nextVal) {
-            continuationRoot.setAttribute('data-expanded', 'true');
-            continuationRoot.setAttribute('data-tools-only', '1');
-          } else {
-            continuationRoot.removeAttribute('data-tools-only');
-          }
-        }
+        segRoots.forEach((segRoot) => {
+          segRoot.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
+          if (nextVal) segRoot.setAttribute('data-tools-only', '1');
+          else segRoot.removeAttribute('data-tools-only');
+        });
       });
       return { ok: true, toolsOnly: Boolean(nextVal) };
     }
@@ -2895,14 +3282,11 @@
           (Array.isArray(trajMeta.pendingUserInputs) && trajMeta.pendingUserInputs.length > 0)
         )
       );
-      const hasSpinner = Boolean(respEl.querySelector('[data-testid="status-loading-spinner"]'));
+      const stepListEl = respEl.querySelector(':scope > [data-step-list="true"]');
+      const hasSpinner = Boolean(stepListEl?.querySelector('[data-testid="status-loading-spinner"]'));
       const isTurnRunning = (i === lastIdx) && (streaming || hasRunningStep || hasTrajRunning || hasSpinner);
       const model = parseStepsToModel(steps, anchorBtn, isTurnRunning, respEl, anchors);
-      const { beforeReply, afterReply } = splitPhasesAtLastReply(model.phases);
-      const beforeModel = { ...model, phases: beforeReply, allPhases: model.phases };
-      const afterModel = { ...model, phases: afterReply, allPhases: model.phases };
-      renderTurnChain(respEl, beforeModel, i === lastIdx, isTurnRunning, false);
-      renderTurnChain(respEl, afterModel, i === lastIdx, isTurnRunning, true);
+      renderTurnTimeline(respEl, model, i === lastIdx, isTurnRunning);
       enhanceAnsweredQuestionCards(respEl);
     }
 
@@ -3614,7 +3998,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.24-a',
+    version: '0.2.26-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

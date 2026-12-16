@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.26-a] - 2026-12-17
+
+### Fixed
+
+- Restored intermediate assistant reply paragraphs after `ask_question` or multi-step phases even when Antigravity collapses/unmounts `worked-for-collapsible` (`renderTurnTimeline` splits at every `plannerResponse.response` into alternating `.agyloom-chain-root` and full-width standalone native-styled `.agyloom-standalone-reply` blocks, cloning live Markdown DOM when available and rendering native-styled Markdown directly from `planSteps` when collapsed).
+
+### Changed
+
+- Added `.agyloom-sticky-dock` at the top of each turn containing the two header rows (`.agyloom-header-row` + `.agyloom-task-banner`) together with a pinned live sync of `[data-testid="step-plan"]` (`.agyloom-pinned-plan-slot`), keeping the plan checklist and top status rows docked at `top: 0` throughout active thinking/execution instead of buried mid-conversation.
+
 ## [0.2.24-a] - 2026-12-16
 
 ### Changed
