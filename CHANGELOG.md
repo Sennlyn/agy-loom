@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5-a] - 2026-12-16
+
+### Added
+
+- Added the `collapseOnReply` preference and sidebar panel toggle (`输出正文时折叠思考链`) so thinking chains automatically collapse once all reasoning/tool steps complete and response prose begins outputting (while respecting manual user expand/collapse clicks).
+
+### Changed
+
+- Updated multi-dot loading indicators in `.agyloom-status-cluster` to use pure monochromatic dot cycling/orbit/bounce motion (`agyloom-dot-matrix-wave`, `agyloom-dot-chase-pulse`, `agyloom-dot-orbit-spin`, `agyloom-dot-bounce-wave`) with no rainbow color shifting.
+- Replaced top header chip color animations with a clean rotating outer ring (`agyloom-stack-chip[data-running="1"]::after` via `agyloom-ring-spin`) while keeping the inner category icons static.
+- Tightened vertical spacing and row height between tool calls inside thinking chains (`.agyloom-chain-body`, `.agyloom-phase-node`, `.agyloom-phase-children`, `.agyloom-tool-row`).
+
 ## [0.2.1-a] - 2026-12-16
 
 ### Changed

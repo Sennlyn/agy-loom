@@ -344,32 +344,35 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 }
 
 @keyframes agyloom-dot-matrix-wave {
-  0%, 100% { transform: scale(0.45); opacity: 0.24; }
-  50% { transform: scale(1.08); opacity: 1; }
+  0%, 62%, 100% { transform: scale(0.38); opacity: 0.22; }
+  22% { transform: scale(1.14); opacity: 1; }
 }
 
 @keyframes agyloom-dot-chase-pulse {
-  0%, 100% { opacity: 0.2; transform: scale(0.72); }
-  22% { opacity: 1; transform: scale(1.12); }
-  55% { opacity: 0.35; transform: scale(0.84); }
+  0%, 58%, 100% { opacity: 0.20; transform: scale(0.54); }
+  18% { opacity: 1; transform: scale(1.16); }
 }
 
 @keyframes agyloom-dot-bounce-wave {
-  0%, 60%, 100% { transform: translateY(0) scale(0.88); opacity: 0.45; }
-  30% { transform: translateY(-4px) scale(1.08); opacity: 1; }
+  0%, 60%, 100% { transform: translateY(1.2px) scale(0.84); opacity: 0.38; }
+  28% { transform: translateY(-4.5px) scale(1.12); opacity: 1; }
 }
 
-@keyframes agyloom-dot-prism-shift {
-  0%, 100% { fill: #4285f4; }
-  25% { fill: #9b72cb; }
-  50% { fill: #d96570; }
-  75% { fill: #34a853; }
+@keyframes agyloom-dot-orbit-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .agyloom-dot-svg {
   width: 100%;
   height: 100%;
   overflow: visible;
+  transform-box: view-box;
+  transform-origin: center;
+}
+
+.agyloom-dots-orbit {
+  animation: agyloom-dot-orbit-spin 2.8s linear infinite;
 }
 
 .agyloom-dot {
@@ -380,21 +383,16 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 }
 
 .agyloom-dots-matrix .agyloom-dot {
-  animation: agyloom-dot-matrix-wave 1.15s ease-in-out infinite;
+  animation: agyloom-dot-matrix-wave 0.96s ease-in-out infinite;
 }
 
-.agyloom-dots-matrix .agyloom-dot-prism {
-  animation:
-    agyloom-dot-matrix-wave 1.15s ease-in-out infinite,
-    agyloom-dot-prism-shift 3.2s linear infinite;
-}
-
-.agyloom-dots-chase .agyloom-dot {
-  animation: agyloom-dot-chase-pulse 0.85s ease-in-out infinite;
+.agyloom-dots-chase .agyloom-dot,
+.agyloom-dots-orbit .agyloom-dot {
+  animation: agyloom-dot-chase-pulse 0.84s ease-in-out infinite;
 }
 
 .agyloom-dots-bounce .agyloom-dot {
-  animation: agyloom-dot-bounce-wave 0.95s ease-in-out infinite;
+  animation: agyloom-dot-bounce-wave 0.9s ease-in-out infinite;
 }
 
 .agyloom-task-banner-text {
@@ -418,9 +416,10 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 
 @media (prefers-reduced-motion: reduce) {
   .agyloom-dot,
+  .agyloom-dots-orbit,
   .agyloom-dots-matrix .agyloom-dot,
-  .agyloom-dots-matrix .agyloom-dot-prism,
   .agyloom-dots-chase .agyloom-dot,
+  .agyloom-dots-orbit .agyloom-dot,
   .agyloom-dots-bounce .agyloom-dot {
     animation: none !important;
     opacity: 0.78;
@@ -479,6 +478,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 .agyloom-icon-stack {
   display: inline-flex;
   align-items: center;
+  padding: 2px 2px 2px 3px;
   flex-shrink: 0;
 }
 
@@ -535,16 +535,25 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   box-shadow: 0 0 0 1px var(--agyloom-mcp-bd);
 }
 
-.agyloom-stack-chip[data-running="1"][data-agyloom-cat="terminal"] { color: var(--agyloom-cat-terminal-fg); }
-.agyloom-stack-chip[data-running="1"][data-agyloom-cat="read"] { color: var(--agyloom-cat-read-fg); }
-.agyloom-stack-chip[data-running="1"][data-agyloom-cat="write"] { color: var(--agyloom-cat-write-fg); }
-.agyloom-stack-chip[data-running="1"][data-agyloom-cat="web"] { color: var(--agyloom-cat-web-fg); }
-.agyloom-stack-chip[data-running="1"][data-agyloom-cat="agent"] { color: var(--agyloom-cat-agent-fg); }
-.agyloom-stack-chip[data-running="1"][data-agyloom-cat="question"] { color: var(--agyloom-cat-question-fg); }
+@keyframes agyloom-ring-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 
 .agyloom-stack-chip[data-running="1"] {
-  box-shadow: 0 0 0 1px currentColor;
-  animation: agyloom-color-flow 1.8s ease-in-out infinite;
+  box-shadow: 0 0 0 1px var(--agyloom-chip-border);
+}
+
+.agyloom-stack-chip[data-running="1"]::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 999px;
+  border: 1.75px solid color-mix(in srgb, var(--agyloom-ink) 16%, transparent);
+  border-top-color: var(--agyloom-ink);
+  border-right-color: color-mix(in srgb, var(--agyloom-ink) 50%, transparent);
+  animation: agyloom-ring-spin 0.85s linear infinite;
+  pointer-events: none;
 }
 
 .agyloom-stack-chip svg {
@@ -609,22 +618,19 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   50% { opacity: 1; filter: saturate(1.45) brightness(1.18); }
 }
 
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-spark-glyph > svg,
-.agyloom-stack-chip[data-agyloom-cat="thinking"][data-running="1"] .agyloom-spark-glyph > svg {
+.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-spark-glyph > svg {
   opacity: 0.14;
 }
 
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-spark-prism,
-.agyloom-stack-chip[data-agyloom-cat="thinking"][data-running="1"] .agyloom-spark-prism {
+.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-spark-prism {
   opacity: 1;
   animation: agyloom-prism-flow 2.3s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agyloom-stack-chip[data-running="1"],
+  .agyloom-stack-chip[data-running="1"]::after,
   .agyloom-tool-item[data-running="1"] .agyloom-tool-icon svg,
-  .agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-spark-prism,
-  .agyloom-stack-chip[data-agyloom-cat="thinking"][data-running="1"] .agyloom-spark-prism {
+  .agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-spark-prism {
     animation: none !important;
   }
 }
@@ -771,9 +777,9 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 4px 0 4px 12px;
-  padding: 4px 0 6px 16px;
+  gap: 6px;
+  margin: 3px 0 3px 12px;
+  padding: 3px 0 4px 16px;
 }
 
 /* Level 1 continuous modern gradient vertical rail (Linear/Vercel style, no horizontal dashes) */
@@ -825,7 +831,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .agyloom-phase-silent-head {
@@ -853,9 +859,9 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  margin: 2px 0 2px 10px;
-  padding: 3px 0 3px 13px;
+  gap: 1px;
+  margin: 1px 0 2px 10px;
+  padding: 1px 0 1px 12px;
 }
 
 .agyloom-phase-children::before {
@@ -879,8 +885,8 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 
 /* Tools dispatched after a thinking step get a deeper indented pure vertical gradient rail */
 .agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children {
-  margin: 3px 0 4px 24px;
-  padding: 3px 0 3px 14px;
+  margin: 2px 0 3px 24px;
+  padding: 1px 0 1px 13px;
 }
 
 .agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children::before {
@@ -1143,14 +1149,14 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   align-items: center;
   gap: 7px;
   width: 100%;
-  min-height: 30px;
-  padding: 4px 8px 4px 4px;
+  min-height: 24px;
+  padding: 2px 8px 2px 4px;
   border: none;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   text-align: left;
   font-size: 13.5px;
-  line-height: 1.4;
+  line-height: 1.3;
   color: var(--agyloom-ink);
   cursor: default;
   transition: background-color 0.14s ease;

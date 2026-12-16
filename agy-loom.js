@@ -33,6 +33,7 @@
     enabled: true,
     smoothStream: true,
     defaultExpanded: true,
+    collapseOnReply: true,
     showSpecialBadges: true
   };
 
@@ -41,6 +42,7 @@
       enabled: raw.enabled !== false,
       smoothStream: raw.smoothStream !== false,
       defaultExpanded: raw.defaultExpanded !== false,
+      collapseOnReply: raw.collapseOnReply !== false,
       showSpecialBadges: raw.showSpecialBadges !== false
     };
   }
@@ -852,6 +854,7 @@
     const seenToolIds = new Set();
     let toolCount = 0;
     let totalThinkSec = 0;
+    let hasFinalReplyText = false;
 
     function pushChildTool(phase, item) {
       if (!item) return;
@@ -874,6 +877,9 @@
         if (durSec > 0) totalThinkSec += durSec;
 
         const thinkText = (v.thinking || '').trim();
+        const respText = String(v.response || v.modifiedResponse || '').trim();
+        const hasRespBody = Boolean(respText);
+        const hasToolCalls = Array.isArray(v.toolCalls) && v.toolCalls.length > 0;
         const thinkStartMs = tsToMs(st?.metadata?.startedAt) || tsToMs(st?.metadata?.createdAt);
         const thinkEndMs = tsToMs(st?.metadata?.completedAt);
         const fallbackSec = (!durSec && thinkStartMs && thinkEndMs > thinkStartMs)
@@ -890,9 +896,10 @@
           thinkingText: thinkText ? v.thinking : '',
           durSec: durSec || fallbackSec,
           startedAtMs: thinkStartMs || phaseStartTimes.get(phaseId) || 0,
-          isStreaming: Boolean(isTurnRunning && st.status === 2),
+          isStreaming: Boolean(isTurnRunning && st.status === 2 && !hasRespBody),
           children: []
         };
+        hasFinalReplyText = Boolean(hasRespBody && !hasToolCalls);
 
         if (thinkText) {
           stackItems.push({ kind: 'thinking', cat: 'thinking', label: 'Thinking' });
@@ -935,6 +942,7 @@
           : safeParseJson(metaTool.argumentsJson);
         const item = buildToolItem(st, metaTool.name, argsObj, id);
         if (!item) continue;
+        hasFinalReplyText = false;
 
         let lastPhase = phases[phases.length - 1];
         if (!lastPhase || lastPhase.hasThinking) {
@@ -1012,7 +1020,7 @@
       duration = formatDurationSec(totalThinkSec);
     }
 
-    return { phases, stackItems, specials, toolCount, totalThinkSec, duration, executionId };
+    return { phases, stackItems, specials, toolCount, totalThinkSec, duration, executionId, hasFinalReplyText };
   }
 
   function recordSpecial(specialsMap, item) {
@@ -1292,6 +1300,8 @@
     if (!persistent && executionId) {
       persistent = {
         expanded: Boolean(defaultExpanded),
+        autoCollapsedOnReply: false,
+        userInteractedExpanded: false,
         toolsOnly: false,
         expandedCards: new Set(),
         collapsedThinks: new Set()
@@ -1303,6 +1313,8 @@
     if (!ts) {
       ts = {
         expanded: persistent ? persistent.expanded : Boolean(defaultExpanded),
+        autoCollapsedOnReply: persistent ? Boolean(persistent.autoCollapsedOnReply) : false,
+        userInteractedExpanded: persistent ? Boolean(persistent.userInteractedExpanded) : false,
         toolsOnly: persistent ? persistent.toolsOnly : false,
         expandedCards: persistent ? persistent.expandedCards : new Set(),
         collapsedThinks: persistent ? persistent.collapsedThinks : new Set(),
@@ -1316,12 +1328,16 @@
       ts.executionId = executionId;
       if (persistent) {
         ts.expanded = persistent.expanded;
+        ts.autoCollapsedOnReply = Boolean(persistent.autoCollapsedOnReply);
+        ts.userInteractedExpanded = Boolean(persistent.userInteractedExpanded);
         ts.toolsOnly = persistent.toolsOnly;
         ts.expandedCards = persistent.expandedCards;
         ts.collapsedThinks = persistent.collapsedThinks;
       } else {
         persistentTurnStore.set(executionId, {
           expanded: ts.expanded,
+          autoCollapsedOnReply: ts.autoCollapsedOnReply,
+          userInteractedExpanded: ts.userInteractedExpanded,
           toolsOnly: ts.toolsOnly,
           expandedCards: ts.expandedCards,
           collapsedThinks: ts.collapsedThinks
@@ -1331,11 +1347,17 @@
     return ts;
   }
 
-  function persistTurnExpanded(ts, val) {
+  function persistTurnExpanded(ts, val, opts = {}) {
     ts.expanded = val;
+    if (opts.userAction) ts.userInteractedExpanded = true;
+    if (opts.autoCollapse !== undefined) ts.autoCollapsedOnReply = Boolean(opts.autoCollapse);
     if (ts.executionId) {
       const p = persistentTurnStore.get(ts.executionId);
-      if (p) p.expanded = val;
+      if (p) {
+        p.expanded = val;
+        if (opts.userAction) p.userInteractedExpanded = true;
+        if (opts.autoCollapse !== undefined) p.autoCollapsedOnReply = Boolean(opts.autoCollapse);
+      }
     }
   }
 
@@ -1674,31 +1696,31 @@
       case 'done':
         return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.6"/><circle cx="12" cy="12" r="5.5" fill="currentColor" fill-opacity="0.12"/><path d="M8.8 12.3l2.2 2.2 4.3-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
       case 'thinking':
-        // 3x3 Perplexity/AI Dot Matrix with diagonal wave + Gemini prism color shift
+        // 3x3 Perplexity/AI Dot Matrix perimeter clockwise spiral loop
         return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(5, 5, 2.1, 0, 'agyloom-dot agyloom-dot-prism'),
-          dot(12, 5, 2.1, 120, 'agyloom-dot agyloom-dot-prism'),
-          dot(19, 5, 2.1, 240, 'agyloom-dot agyloom-dot-prism'),
-          dot(5, 12, 2.1, 120, 'agyloom-dot agyloom-dot-prism'),
-          dot(12, 12, 2.1, 240, 'agyloom-dot agyloom-dot-prism'),
-          dot(19, 12, 2.1, 360, 'agyloom-dot agyloom-dot-prism'),
-          dot(5, 19, 2.1, 240, 'agyloom-dot agyloom-dot-prism'),
-          dot(12, 19, 2.1, 360, 'agyloom-dot agyloom-dot-prism'),
-          dot(19, 19, 2.1, 480, 'agyloom-dot agyloom-dot-prism')
+          dot(5, 5, 2.05, 0),
+          dot(12, 5, 2.05, 105),
+          dot(19, 5, 2.05, 210),
+          dot(19, 12, 2.05, 315),
+          dot(19, 19, 2.05, 420),
+          dot(12, 19, 2.05, 525),
+          dot(5, 19, 2.05, 630),
+          dot(5, 12, 2.05, 735),
+          dot(12, 12, 2.05, 840)
         ].join('')}</svg>`;
       case 'terminal':
         // 2x3 Braille 6-dot CLI loop (Claude Code / Warp style)
         return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
           dot(8.2, 5.2, 2.1, 0),
-          dot(15.8, 5.2, 2.1, 115),
-          dot(15.8, 12, 2.1, 230),
-          dot(15.8, 18.8, 2.1, 345),
-          dot(8.2, 18.8, 2.1, 460),
-          dot(8.2, 12, 2.1, 575)
+          dot(15.8, 5.2, 2.1, 130),
+          dot(15.8, 12, 2.1, 260),
+          dot(15.8, 18.8, 2.1, 390),
+          dot(8.2, 18.8, 2.1, 520),
+          dot(8.2, 12, 2.1, 650)
         ].join('')}</svg>`;
       case 'read':
-        // 8-dot circular orbit chaser (ChatGPT / OpenAI style)
-        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
+        // 8-dot rotating circular orbit chaser (ChatGPT / OpenAI style)
+        return `<svg class="agyloom-dot-svg agyloom-dots-orbit" viewBox="0 0 24 24" aria-hidden="true">${[
           dot(12, 4, 1.85, 0),
           dot(17.66, 6.34, 1.85, 100),
           dot(20, 12, 1.85, 200),
@@ -1716,57 +1738,57 @@
           dot(19.2, 13, 2.4, 300)
         ].join('')}</svg>`;
       case 'mcp':
-        // 7-dot hexagonal honeycomb center-out ripple
-        return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(12, 12, 2.15, 0),
-          dot(12, 4.5, 1.85, 220),
+        // 7-dot rotating hexagonal honeycomb clockwise chase
+        return `<svg class="agyloom-dot-svg agyloom-dots-orbit" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(12, 12, 2.1, 0),
+          dot(12, 4.5, 1.85, 110),
           dot(18.5, 8.25, 1.85, 220),
-          dot(18.5, 15.75, 1.85, 220),
-          dot(12, 19.5, 1.85, 220),
-          dot(5.5, 15.75, 1.85, 220),
-          dot(5.5, 8.25, 1.85, 220)
+          dot(18.5, 15.75, 1.85, 330),
+          dot(12, 19.5, 1.85, 440),
+          dot(5.5, 15.75, 1.85, 550),
+          dot(5.5, 8.25, 1.85, 660)
         ].join('')}</svg>`;
       case 'skill':
-        // 5-dot diamond sparkle cross
-        return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(12, 12, 2.35, 0),
-          dot(12, 5, 1.9, 260),
-          dot(19, 12, 1.9, 260),
-          dot(12, 19, 1.9, 260),
-          dot(5, 12, 1.9, 260)
+        // 5-dot diamond sparkle clockwise loop
+        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(12, 12, 2.25, 0),
+          dot(12, 5, 1.9, 140),
+          dot(19, 12, 1.9, 280),
+          dot(12, 19, 1.9, 420),
+          dot(5, 12, 1.9, 560)
         ].join('')}</svg>`;
       case 'web':
-        // 6-dot concentric staggered sweep
-        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
+        // 6-dot concentric rotating double-triangle sweep
+        return `<svg class="agyloom-dot-svg agyloom-dots-orbit" viewBox="0 0 24 24" aria-hidden="true">${[
           dot(12, 4.5, 1.9, 0),
-          dot(18.5, 15.75, 1.9, 240),
-          dot(5.5, 15.75, 1.9, 480),
-          dot(12, 9, 1.65, 120),
-          dot(14.6, 13.5, 1.65, 360),
-          dot(9.4, 13.5, 1.65, 600)
+          dot(18.5, 15.75, 1.9, 260),
+          dot(5.5, 15.75, 1.9, 520),
+          dot(12, 9, 1.65, 130),
+          dot(14.6, 13.5, 1.65, 390),
+          dot(9.4, 13.5, 1.65, 650)
         ].join('')}</svg>`;
       case 'agent':
-        // 3-dot triangular collaboration cluster
-        return `<svg class="agyloom-dot-svg agyloom-dots-bounce" viewBox="0 0 24 24" aria-hidden="true">${[
+        // 3-dot rotating triangular collaboration cluster
+        return `<svg class="agyloom-dot-svg agyloom-dots-orbit" viewBox="0 0 24 24" aria-hidden="true">${[
           dot(12, 6, 2.3, 0),
-          dot(6.5, 16.5, 2.3, 180),
-          dot(17.5, 16.5, 2.3, 360)
+          dot(6.5, 16.5, 2.3, 250),
+          dot(17.5, 16.5, 2.3, 500)
         ].join('')}</svg>`;
       case 'question':
-        // 2x2 gentle waiting square dots
-        return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(8, 8, 2.4, 0),
-          dot(16, 8, 2.4, 180),
-          dot(8, 16, 2.4, 180),
-          dot(16, 16, 2.4, 360)
+        // 2x2 clockwise cycling waiting square dots
+        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
+          dot(8, 8, 2.35, 0),
+          dot(16, 8, 2.35, 190),
+          dot(16, 16, 2.35, 380),
+          dot(8, 16, 2.35, 570)
         ].join('')}</svg>`;
       default:
-        // 2x2 diagonal alternating dots
-        return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
+        // 2x2 clockwise alternating dots
+        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
           dot(8, 8, 2.2, 0),
-          dot(16, 8, 2.2, 260),
-          dot(16, 16, 2.2, 0),
-          dot(8, 16, 2.2, 260)
+          dot(16, 8, 2.2, 190),
+          dot(16, 16, 2.2, 380),
+          dot(8, 16, 2.2, 570)
         ].join('')}</svg>`;
     }
   }
@@ -1874,7 +1896,7 @@
       taskBanner.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        persistTurnExpanded(ts, !ts.expanded);
+        persistTurnExpanded(ts, !ts.expanded, { userAction: true, autoCollapse: false });
         root.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
       });
 
@@ -1895,11 +1917,45 @@
       bodyEl = root.querySelector(':scope > .agyloom-chain-body');
     }
 
+    const isTurnRunning = Boolean(isLatestTurn && isStreamingNow);
+    const hasRunningPhase = model.phases.some(p => p.isStreaming);
+    const hasRunningTool = model.phases.some(p => p.children.some(c => c.isRunning));
+    const hasWaitingInput = model.phases.some(p => p.children.some(c => c.cat === 'question' && c.isRunning));
+
+    let hasFinalReplyInDom = false;
+    for (const child of stepList.children) {
+      if (child.hasAttribute('data-agyloom-owned')) continue;
+      if (containsFinalReply(child) && (child.textContent || '').trim().length > 0) {
+        hasFinalReplyInDom = true;
+        break;
+      }
+    }
+
+    const chainFinishedAndReplying = Boolean(
+      model.phases.length > 0 &&
+      !hasRunningPhase &&
+      !hasRunningTool &&
+      !hasWaitingInput &&
+      customStepQueue.length === 0 &&
+      (model.hasFinalReplyText || (!isStreamingNow && hasFinalReplyInDom))
+    );
+
+    if (loomConfig.collapseOnReply && chainFinishedAndReplying && !ts.userInteractedExpanded && !ts.autoCollapsedOnReply) {
+      persistTurnExpanded(ts, false, { autoCollapse: true });
+      ts.thinkStreams.forEach((tObj) => {
+        if (tObj.inQueue) {
+          tObj.inQueue = false;
+          tObj.shownLen = tObj.targetText.length;
+          if (tObj.containerEl?.isConnected) renderThinkingProse(tObj.containerEl, tObj.targetText);
+        }
+      });
+    } else if ((hasRunningPhase || hasRunningTool) && ts.autoCollapsedOnReply && !ts.userInteractedExpanded) {
+      persistTurnExpanded(ts, loomConfig.defaultExpanded ? isLatestTurn : false, { autoCollapse: false });
+    }
+
     root.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
     if (ts.toolsOnly) root.setAttribute('data-tools-only', '1');
     else root.removeAttribute('data-tools-only');
-
-    const isTurnRunning = Boolean(isLatestTurn && isStreamingNow);
 
     // 1. Header Row + Task Status Row
     const visibleItems = model.stackItems.length > MAX_VISIBLE_ICONS
@@ -2003,7 +2059,7 @@
       trigger.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        persistTurnExpanded(ts, !ts.expanded);
+        persistTurnExpanded(ts, !ts.expanded, { userAction: true, autoCollapse: false });
         root.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
       });
 
@@ -2071,7 +2127,7 @@
           e.stopPropagation();
           persistTurnToolsOnly(ts, !ts.toolsOnly);
           if (ts.toolsOnly && !ts.expanded) {
-            persistTurnExpanded(ts, true);
+            persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
             root.setAttribute('data-expanded', 'true');
           }
           if (ts.toolsOnly) root.setAttribute('data-tools-only', '1');
@@ -2103,7 +2159,7 @@
             e.preventDefault();
             e.stopPropagation();
             if (!ts.expanded) {
-              persistTurnExpanded(ts, true);
+              persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
               root.setAttribute('data-expanded', 'true');
             }
             const targets = bodyEl.querySelectorAll(`.agyloom-tool-item[data-special-key="${CSS.escape(sp.key)}"]`);
@@ -2353,6 +2409,7 @@
 
   function applyConfig(nextCfg = {}) {
     const prevEnabled = loomEnabled;
+    const prevCollapseOnReply = loomConfig.collapseOnReply;
     loomConfig = sanitizeConfig({ ...loomConfig, ...nextCfg });
     loomEnabled = loomConfig.enabled;
     persistConfigLocal(loomConfig);
@@ -2360,6 +2417,37 @@
 
     if (!loomConfig.smoothStream && typeof flushAllBufferedText === 'function') {
       flushAllBufferedText();
+    }
+
+    if (prevCollapseOnReply !== loomConfig.collapseOnReply) {
+      const responses = document.querySelectorAll('[data-testid="agent-response"]');
+      const lastResp = responses.length ? responses[responses.length - 1] : null;
+      if (loomConfig.collapseOnReply) {
+        persistentTurnStore.forEach((p) => {
+          p.userInteractedExpanded = false;
+          p.autoCollapsedOnReply = false;
+        });
+        responses.forEach((respEl) => {
+          const ts = turnStates.get(respEl);
+          if (ts) {
+            ts.userInteractedExpanded = false;
+            ts.autoCollapsedOnReply = false;
+          }
+        });
+      } else {
+        persistentTurnStore.forEach((p) => {
+          if (p.autoCollapsedOnReply && !p.userInteractedExpanded) {
+            p.autoCollapsedOnReply = false;
+          }
+        });
+        responses.forEach((respEl) => {
+          const ts = turnStates.get(respEl);
+          if (ts && ts.autoCollapsedOnReply && !ts.userInteractedExpanded) {
+            const restoreExpanded = Boolean(loomConfig.defaultExpanded && respEl === lastResp);
+            persistTurnExpanded(ts, restoreExpanded, { autoCollapse: false });
+          }
+        });
+      }
     }
 
     if (!loomEnabled) {
@@ -2394,7 +2482,7 @@
 
     return {
       injected: true,
-      version: '0.2.1-a',
+      version: '0.2.5-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -2420,7 +2508,7 @@
       const expand = action === 'expand_all';
       document.querySelectorAll('[data-testid="agent-response"]').forEach((respEl) => {
         const ts = turnStates.get(respEl);
-        if (ts) persistTurnExpanded(ts, expand);
+        if (ts) persistTurnExpanded(ts, expand, { userAction: true, autoCollapse: false });
       });
       roots.forEach(r => r.setAttribute('data-expanded', expand ? 'true' : 'false'));
       return { ok: true, count: roots.length, expanded: expand };
@@ -2436,7 +2524,7 @@
         const root = respEl.querySelector(':scope > .agyloom-chain-root[data-agyloom-owned="1"]');
         if (root) {
           if (nextVal) {
-            persistTurnExpanded(ts, true);
+            persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
             root.setAttribute('data-expanded', 'true');
             root.setAttribute('data-tools-only', '1');
           } else {
@@ -3208,7 +3296,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.1-a',
+    version: '0.2.5-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
