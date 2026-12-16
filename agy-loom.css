@@ -846,6 +846,8 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  box-sizing: border-box;
   margin: 3px 0 3px 12px;
   padding: 3px 0 4px 16px;
 }
@@ -887,6 +889,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 
 .agyloom-chain-root[data-tools-only="1"] .agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children,
 .agyloom-chain-root[data-tools-only="1"] .agyloom-phase-children {
+  width: 100%;
   margin-left: 0;
   padding-left: 0;
 }
@@ -900,6 +903,10 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   display: flex;
   flex-direction: column;
   gap: 2px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  container-type: inline-size;
 }
 
 .agyloom-phase-silent-head {
@@ -913,14 +920,25 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   user-select: none;
 }
 
-.agyloom-phase-silent-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--agyloom-subtle);
-  opacity: 0.65;
-  margin-left: 7px;
-  margin-right: 4px;
+.agyloom-phase-silent-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 1px;
+  color: var(--agyloom-subtle);
+  flex-shrink: 0;
+}
+
+.agyloom-phase-silent-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.agyloom-phase-silent-head[data-running="1"] .agyloom-phase-silent-icon,
+.agyloom-phase-silent-head[data-running="1"] .agyloom-phase-silent-label {
+  color: var(--agyloom-cat-thinking-fg);
 }
 
 .agyloom-phase-children {
@@ -928,6 +946,9 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   display: flex;
   flex-direction: column;
   gap: 1px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   margin: 1px 0 2px 10px;
   padding: 1px 0 1px 12px;
 }
@@ -953,8 +974,40 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 
 /* Tools dispatched after a thinking step get a deeper indented pure vertical gradient rail */
 .agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children {
+  width: calc(100% - 24px);
   margin: 2px 0 3px 24px;
   padding: 1px 0 1px 13px;
+}
+
+.agyloom-phase-node[data-has-think="0"] > .agyloom-phase-children {
+  width: calc(100% - 10px);
+}
+
+@container (min-width: 480px) {
+  .agyloom-phase-children[data-multi="1"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+    row-gap: 3px;
+    align-items: start;
+  }
+
+  .agyloom-phase-children[data-multi="1"] > .agyloom-tool-item {
+    min-width: 0;
+    background: color-mix(in srgb, var(--agyloom-card-head) 55%, transparent);
+    border: 1px solid color-mix(in srgb, var(--agyloom-line) 72%, transparent);
+    border-radius: 7px;
+  }
+
+  .agyloom-phase-children[data-multi="1"] > .agyloom-tool-item[data-card-open="1"] {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (min-width: 740px) {
+  .agyloom-phase-children[data-multi="1"]:not([data-tool-count="2"]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children::before {

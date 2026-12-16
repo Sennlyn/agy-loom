@@ -849,9 +849,12 @@
     }
 
     const phases = [];
+    const phaseByMetaIdx = new Map();
     const stackItems = [];
     const specialsMap = new Map();
     const seenToolIds = new Set();
+    let orphanPhase = null;
+    let orphanMetaIdx = null;
     let toolCount = 0;
     let totalThinkSec = 0;
     let hasFinalReplyText = false;
@@ -870,6 +873,7 @@
 
       const stepCase = st.step?.case;
       const metaTool = st.metadata?.toolCall;
+      const stepMetaIdx = st?.metadata?.sourceTrajectoryStepInfo?.metadataIndex ?? null;
 
       if (stepCase === 'plannerResponse' && st.step?.value) {
         const v = st.step.value;
@@ -892,6 +896,8 @@
         }
         const phase = {
           id: phaseId,
+          kind: thinkText ? 'thought' : (phases.length > 0 ? 'followup' : 'direct'),
+          metaIdx: stepMetaIdx,
           hasThinking: Boolean(thinkText),
           thinkingText: thinkText ? v.thinking : '',
           durSec: durSec || fallbackSec,
@@ -905,11 +911,7 @@
           stackItems.push({ kind: 'thinking', cat: 'thinking', label: 'Thinking' });
         }
 
-        if (Array.isArray(v.toolCalls) && v.toolCalls.length > 0) {
-          let targetPhase = phase;
-          if (!phase.hasThinking && phases.length > 0) {
-            targetPhase = phases[phases.length - 1];
-          }
+        if (hasToolCalls) {
           for (const tc of v.toolCalls) {
             if (!tc || !tc.name || NOISE_TOOLS.has(tc.name)) continue;
             const id = tc.id || `tc_${i}_${toolCount}`;
@@ -921,19 +923,21 @@
               const argsObj = execStep.step?.value?.args && Object.keys(execStep.step.value.args).length
                 ? execStep.step.value.args
                 : (safeParseJson(execStep.metadata?.toolCall?.argumentsJson) || safeParseJson(tc.argumentsJson));
-              pushChildTool(targetPhase, buildToolItem(execStep, execStep.metadata?.toolCall?.name || tc.name, argsObj, id, tc));
+              pushChildTool(phase, buildToolItem(execStep, execStep.metadata?.toolCall?.name || tc.name, argsObj, id, tc));
             } else {
               const argsObj = safeParseJson(tc.argumentsJson);
-              pushChildTool(targetPhase, buildToolItem({ status: 2, step: { value: { args: argsObj } } }, tc.name, argsObj, id, tc));
+              pushChildTool(phase, buildToolItem({ status: 2, step: { value: { args: argsObj } } }, tc.name, argsObj, id, tc));
             }
-          }
-          if (targetPhase === phase && phase.children.length > 0 && !phase.hasThinking) {
-            phases.push(phase);
           }
         }
 
-        if (phase.hasThinking) {
+        if (phase.hasThinking || phase.children.length > 0) {
           phases.push(phase);
+          if (stepMetaIdx !== null && stepMetaIdx !== undefined) {
+            phaseByMetaIdx.set(stepMetaIdx, phase);
+          }
+          orphanPhase = null;
+          orphanMetaIdx = null;
         }
         continue;
       }
@@ -951,12 +955,28 @@
         if (!item) continue;
         hasFinalReplyText = false;
 
-        let lastPhase = phases[phases.length - 1];
-        if (!lastPhase) {
-          lastPhase = { id: `phase_exec_${i}`, hasThinking: false, thinkingText: '', durSec: 0, isStreaming: false, children: [] };
-          phases.push(lastPhase);
+        if (stepMetaIdx !== null && stepMetaIdx !== undefined && phaseByMetaIdx.has(stepMetaIdx)) {
+          pushChildTool(phaseByMetaIdx.get(stepMetaIdx), item);
+        } else {
+          if (!orphanPhase || (stepMetaIdx !== null && orphanMetaIdx !== null && stepMetaIdx !== orphanMetaIdx)) {
+            orphanPhase = {
+              id: `phase_exec_${i}`,
+              kind: phases.length > 0 ? 'followup' : 'direct',
+              metaIdx: stepMetaIdx,
+              hasThinking: false,
+              thinkingText: '',
+              durSec: 0,
+              isStreaming: false,
+              children: []
+            };
+            orphanMetaIdx = stepMetaIdx;
+            phases.push(orphanPhase);
+            if (stepMetaIdx !== null && stepMetaIdx !== undefined) {
+              phaseByMetaIdx.set(stepMetaIdx, orphanPhase);
+            }
+          }
+          pushChildTool(orphanPhase, item);
         }
-        pushChildTool(lastPhase, item);
       }
     }
 
@@ -2296,10 +2316,15 @@
         } else {
           const silentHead = document.createElement('div');
           silentHead.className = 'agyloom-phase-silent-head';
-          const dot = document.createElement('span');
-          dot.className = 'agyloom-phase-silent-dot';
+          silentHead.setAttribute('data-kind', phase.kind || 'followup');
+          const icon = document.createElement('span');
+          icon.className = 'agyloom-phase-silent-icon';
+          icon.innerHTML = phase.kind === 'direct'
+            ? '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.6" fill="currentColor"/></svg>'
+            : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3.5v4.8a2.2 2.2 0 0 0 2.2 2.2h4.8m-2-2 2.3 2-2.3 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
           const labelSpan = document.createElement('span');
-          silentHead.appendChild(dot);
+          labelSpan.className = 'agyloom-phase-silent-label';
+          silentHead.appendChild(icon);
           silentHead.appendChild(labelSpan);
           phaseEl.appendChild(silentHead);
         }
@@ -2364,16 +2389,28 @@
       } else {
         const silentHead = phaseEl.querySelector(':scope > .agyloom-phase-silent-head');
         if (silentHead) {
-          const labelSpan = silentHead.querySelector('span:last-child');
+          const kind = phase.kind || 'followup';
+          silentHead.setAttribute('data-kind', kind);
+          const anyChildRunning = phase.children.some(c => c.isRunning);
+          silentHead.setAttribute('data-running', anyChildRunning ? '1' : '0');
+          const labelSpan = silentHead.querySelector('.agyloom-phase-silent-label') || silentHead.querySelector('span:last-child');
           const allQuestions = phase.children.length > 0 && phase.children.every(c => c.cat === 'question');
-          const txt = allQuestions
-            ? (phase.children.some(c => c.isRunning) ? 'Waiting for your input' : 'Interactive prompt')
-            : (phase.children.length > 1 ? `Parallel calls (${phase.children.length} steps)` : 'Tool call');
+          const n = phase.children.length;
+          let txt;
+          if (allQuestions) {
+            txt = anyChildRunning ? 'Waiting for your input' : 'Interactive prompt';
+          } else if (kind === 'direct') {
+            txt = n > 1 ? `Direct · ${n} tools` : 'Direct · 1 tool';
+          } else {
+            txt = n > 1 ? `Follow-up · ${n} tools` : 'Follow-up · 1 tool';
+          }
           if (labelSpan && labelSpan.textContent !== txt) labelSpan.textContent = txt;
         }
       }
 
       if (childrenEl) {
+        childrenEl.setAttribute('data-tool-count', String(phase.children.length));
+        childrenEl.setAttribute('data-multi', phase.children.length >= 2 ? '1' : '0');
         if (phase.children.length === 0) {
           childrenEl.style.display = 'none';
         } else {
@@ -2503,7 +2540,7 @@
 
     return {
       injected: true,
-      version: '0.2.9-a',
+      version: '0.2.10-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3317,7 +3354,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.9-a',
+    version: '0.2.10-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

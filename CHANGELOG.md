@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.10-a] - 2026-12-16
+
+### Changed
+
+- Restored true API-turn hierarchy in `parseStepsToModel`: tools stay under the `Thought` phase (`metadataIndex`) that actually dispatched them, while zero-thinking continuation API rounds (`thinkLen === 0`) render as distinct sibling `Follow-up · N tools` / `Direct · N tools` nodes rather than being forced into an earlier `Thought` block (and orphan execution steps only match phases sharing their `metadataIndex`).
+- Added CSS Container Query adaptive multi-column tool layout (`@container` on `.agyloom-phase-node`) so parallel batches with 2+ tools automatically arrange into 2–3 compact columns when container width allows, while keeping expanded `.agyloom-tool-item[data-card-open="1"]` details cards spanning the full row (`grid-column: 1 / -1`).
+
 ## [0.2.9-a] - 2026-12-16
 
 ### Fixed
