@@ -375,7 +375,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 }
 
 .agyloom-task-banner[data-running="1"] .agyloom-dot-rotor,
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-think-icon .agyloom-dot-rotor,
+.agyloom-phase-node[data-streaming="1"] .agyloom-think-icon .agyloom-dot-rotor,
 .agyloom-tool-item[data-running="1"] .agyloom-tool-icon .agyloom-dot-rotor,
 .agyloom-branch-group[data-running="1"] > .agyloom-phase-silent-head .agyloom-dot-rotor {
   animation: agyloom-dot-rotor-spin 1.35s linear infinite;
@@ -390,22 +390,22 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 }
 
 .agyloom-task-banner[data-running="1"] .agyloom-dots-matrix .agyloom-dot,
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-think-icon .agyloom-dots-matrix .agyloom-dot,
+.agyloom-phase-node[data-streaming="1"] .agyloom-think-icon .agyloom-dots-matrix .agyloom-dot,
 .agyloom-tool-item[data-running="1"] .agyloom-tool-icon .agyloom-dots-matrix .agyloom-dot {
   animation: agyloom-dot-matrix-wave 0.96s ease-in-out infinite;
 }
 
 .agyloom-task-banner[data-running="1"] .agyloom-dots-chase .agyloom-dot,
 .agyloom-task-banner[data-running="1"] .agyloom-dots-orbit .agyloom-dot,
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-think-icon .agyloom-dots-chase .agyloom-dot,
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-think-icon .agyloom-dots-orbit .agyloom-dot,
+.agyloom-phase-node[data-streaming="1"] .agyloom-think-icon .agyloom-dots-chase .agyloom-dot,
+.agyloom-phase-node[data-streaming="1"] .agyloom-think-icon .agyloom-dots-orbit .agyloom-dot,
 .agyloom-tool-item[data-running="1"] .agyloom-tool-icon .agyloom-dots-chase .agyloom-dot,
 .agyloom-tool-item[data-running="1"] .agyloom-tool-icon .agyloom-dots-orbit .agyloom-dot {
   animation: agyloom-dot-chase-pulse 0.84s ease-in-out infinite;
 }
 
 .agyloom-task-banner[data-running="1"] .agyloom-dots-bounce .agyloom-dot,
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-think-icon .agyloom-dots-bounce .agyloom-dot,
+.agyloom-phase-node[data-streaming="1"] .agyloom-think-icon .agyloom-dots-bounce .agyloom-dot,
 .agyloom-tool-item[data-running="1"] .agyloom-tool-icon .agyloom-dots-bounce .agyloom-dot {
   animation: agyloom-dot-bounce-wave 0.9s ease-in-out infinite;
 }
@@ -690,11 +690,11 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   50% { opacity: 1; filter: saturate(1.45) brightness(1.18); }
 }
 
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-spark-glyph > svg {
+.agyloom-phase-node[data-streaming="1"] .agyloom-spark-glyph > svg {
   opacity: 0.14;
 }
 
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-spark-prism {
+.agyloom-phase-node[data-streaming="1"] .agyloom-spark-prism {
   opacity: 1;
   animation: agyloom-prism-flow 2.3s linear infinite;
 }
@@ -702,7 +702,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 @media (prefers-reduced-motion: reduce) {
   .agyloom-stack-chip[data-running="1"]::after,
   .agyloom-tool-item[data-running="1"] .agyloom-tool-icon svg,
-  .agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-spark-prism {
+  .agyloom-phase-node[data-streaming="1"] .agyloom-spark-prism {
     animation: none !important;
   }
 }
@@ -882,6 +882,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   display: none;
 }
 
+.agyloom-chain-root[data-tools-only="1"] .agyloom-think-bar,
 .agyloom-chain-root[data-tools-only="1"] .agyloom-think-head,
 .agyloom-chain-root[data-tools-only="1"] .agyloom-think-prose-wrap,
 .agyloom-chain-root[data-tools-only="1"] .agyloom-think-prose,
@@ -901,9 +902,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   grid-template-columns: minmax(0, 1fr);
 }
 
-.agyloom-chain-root[data-tools-only="1"] .agyloom-tree-unit[data-trunk-has-tools="0"][data-has-branches="1"] > .agyloom-tree-trunk,
-.agyloom-chain-root[data-tools-only="1"] .agyloom-tree-unit[data-trunk-has-tools="0"][data-has-branches="1"] > .agyloom-tree-bridge,
-.agyloom-chain-root[data-tools-only="1"] .agyloom-tree-unit[data-trunk-has-tools="0"][data-has-branches="1"] .agyloom-branch-fork-svg {
+.agyloom-chain-root[data-tools-only="1"] .agyloom-tree-unit[data-trunk-has-tools="0"][data-has-branches="1"] > .agyloom-tree-trunk {
   display: none;
 }
 
@@ -923,7 +922,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   display: none;
 }
 
-/* Schema B Tree Units: Left Trunk (Thought + Direct Tools) -> Middle Curved Fork -> Right Branches (Follow-up) */
+/* Tree Units: Left Trunk (Thought + Direct Tools) with straight horizontal branch line to Right Follow-up */
 .agyloom-tree-unit {
   position: relative;
   display: flex;
@@ -943,11 +942,15 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   min-width: 0;
 }
 
-.agyloom-tree-bridge {
-  display: none;
+.agyloom-think-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
-.agyloom-branch-fork-svg {
+.agyloom-think-hline {
   display: none;
 }
 
@@ -965,8 +968,9 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 @container agyloom-chain-body (min-width: 440px) {
   .agyloom-tree-unit[data-has-branches="1"] {
     display: grid;
-    grid-template-columns: minmax(0, 1.08fr) 26px minmax(0, 0.92fr);
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+    column-gap: 20px;
+    align-items: start;
   }
 
   .agyloom-tree-unit[data-has-branches="1"] > .agyloom-tree-trunk {
@@ -974,31 +978,24 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
     align-self: start;
   }
 
-  .agyloom-tree-unit[data-has-branches="1"] > .agyloom-tree-bridge {
-    display: block;
-    grid-column: 2;
-  }
-
   .agyloom-tree-unit[data-has-branches="1"] > .agyloom-tree-branches {
-    grid-column: 3;
-    align-self: end;
-    margin-top: 26px;
-    padding-left: 2px;
+    grid-column: 2;
+    align-self: start;
+    margin-top: 0;
   }
 
-  .agyloom-tree-unit[data-has-branches="1"] .agyloom-branch-fork-svg {
+  .agyloom-tree-unit[data-has-branches="1"] .agyloom-think-hline {
     display: block;
-    position: absolute;
-    left: -26px;
-    top: 4px;
-    width: 26px;
-    height: 24px;
-    color: color-mix(in srgb, var(--agyloom-skill-muted) 48%, var(--agyloom-line));
+    flex: 1 1 12px;
+    min-width: 12px;
+    height: 1.5px;
+    margin-right: -18px;
+    background: color-mix(in srgb, var(--agyloom-skill-muted) 45%, var(--agyloom-line));
     pointer-events: none;
   }
 
-  .agyloom-tree-unit[data-has-branches="1"]:has(.agyloom-tree-branches [data-running="1"]) .agyloom-branch-fork-svg {
-    color: var(--agyloom-cat-thinking-fg);
+  .agyloom-tree-unit[data-has-branches="1"]:has(.agyloom-tree-branches [data-running="1"]) .agyloom-think-hline {
+    background: color-mix(in srgb, var(--agyloom-cat-thinking-fg) 65%, var(--agyloom-line));
   }
 }
 
@@ -1191,7 +1188,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   transition: opacity 0.18s ease, color 0.18s ease, transform 0.18s ease;
 }
 
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-think-icon {
+.agyloom-phase-node[data-streaming="1"] .agyloom-think-icon {
   opacity: 1;
 }
 
@@ -1257,7 +1254,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   pointer-events: none;
 }
 
-.agyloom-phase-node:has(> .agyloom-think-head:hover) > .agyloom-think-prose-wrap::before {
+.agyloom-phase-node:has(.agyloom-think-head:hover) > .agyloom-think-prose-wrap::before {
   background: linear-gradient(
     to bottom,
     transparent 0%,
@@ -1281,9 +1278,9 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   color: var(--agyloom-muted);
 }
 
-/* Scrollable container when thinking prose exceeds 500 characters (~5 lines compact box) */
+/* Scrollable container when thinking prose exceeds 500 chars (~128px default, auto-expanded to balance taller branch columns) */
 .agyloom-think-prose[data-scrollable="1"] {
-  max-height: 128px;
+  max-height: var(--agyloom-think-max-h, 128px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-right: 10px;

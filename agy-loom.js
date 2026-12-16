@@ -1185,6 +1185,58 @@
     }
   }
 
+  function balanceTreeUnits(bodyEl) {
+    if (!bodyEl || !bodyEl.isConnected) return;
+    const units = bodyEl.querySelectorAll(':scope > .agyloom-tree-unit');
+    for (const unit of units) {
+      const proseEl = unit.querySelector('.agyloom-think-prose');
+      const proseWrap = proseEl?.parentElement;
+      if (!proseEl) continue;
+
+      const hasBranches = unit.getAttribute('data-has-branches') === '1';
+      const branchesEl = unit.querySelector(':scope > .agyloom-tree-branches');
+      const trunkEl = unit.querySelector(':scope > .agyloom-tree-trunk');
+      const isTwoCol = hasBranches && branchesEl && trunkEl &&
+        getComputedStyle(unit).display === 'grid';
+
+      if (!isTwoCol) {
+        proseEl.style.removeProperty('--agyloom-think-max-h');
+        if (proseWrap && proseEl.getAttribute('data-scrollable') === '1') {
+          const overflows = (proseEl.scrollHeight - proseEl.clientHeight) > 4;
+          const atBottom = !overflows || ((proseEl.scrollHeight - proseEl.clientHeight - proseEl.scrollTop) < 12);
+          proseWrap.setAttribute('data-at-bottom', atBottom ? '1' : '0');
+        }
+        continue;
+      }
+
+      const branchH = branchesEl.offsetHeight;
+      const barH = trunkEl.querySelector('.agyloom-think-bar')?.offsetHeight || 26;
+      const toolsH = trunkEl.querySelector('.agyloom-phase-children')?.offsetHeight || 0;
+      const targetProseH = Math.floor(branchH - barH - toolsH - 18);
+
+      if (targetProseH > 136 && proseEl.getAttribute('data-scrollable') === '1') {
+        proseEl.style.setProperty('--agyloom-think-max-h', `${targetProseH}px`);
+      } else {
+        proseEl.style.removeProperty('--agyloom-think-max-h');
+      }
+
+      if (proseWrap && proseEl.getAttribute('data-scrollable') === '1') {
+        const overflows = (proseEl.scrollHeight - proseEl.clientHeight) > 4;
+        const atBottom = !overflows || ((proseEl.scrollHeight - proseEl.clientHeight - proseEl.scrollTop) < 12);
+        proseWrap.setAttribute('data-at-bottom', atBottom ? '1' : '0');
+      }
+    }
+  }
+
+  function scheduleTreeBalance(bodyEl) {
+    if (!bodyEl || bodyEl.dataset.agyloomBalanceRaf === '1') return;
+    bodyEl.dataset.agyloomBalanceRaf = '1';
+    requestAnimationFrame(() => {
+      bodyEl.dataset.agyloomBalanceRaf = '0';
+      balanceTreeUnits(bodyEl);
+    });
+  }
+
   // =========================================================================
   // Turn State & Custom AgyLoom Chain Renderer
   // =========================================================================
@@ -1941,6 +1993,10 @@
       bodyEl = document.createElement('div');
       bodyEl.className = 'agyloom-chain-body';
       bodyEl.setAttribute('data-agyloom-owned', '1');
+      if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => scheduleTreeBalance(bodyEl));
+        ro.observe(bodyEl);
+      }
 
       root.appendChild(headerWrap);
       root.appendChild(bodyEl);
@@ -2330,7 +2386,16 @@
           });
 
           proseWrap.appendChild(proseEl);
-          phaseEl.appendChild(headBtn);
+
+          const thinkBar = document.createElement('div');
+          thinkBar.className = 'agyloom-think-bar';
+          thinkBar.appendChild(headBtn);
+          const hline = document.createElement('span');
+          hline.className = 'agyloom-think-hline';
+          hline.setAttribute('aria-hidden', 'true');
+          thinkBar.appendChild(hline);
+
+          phaseEl.appendChild(thinkBar);
           phaseEl.appendChild(proseWrap);
 
           if (shouldAnimateNew && phase.isStreaming) {
@@ -2348,9 +2413,7 @@
           silentHead.setAttribute('data-kind', phase.kind || 'followup');
           const icon = document.createElement('span');
           icon.className = 'agyloom-phase-silent-icon';
-          icon.innerHTML = phase.kind === 'direct'
-            ? '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.6" fill="currentColor"/></svg>'
-            : '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 3.5v4.8a2.2 2.2 0 0 0 2.2 2.2h4.8m-2-2 2.3 2-2.3 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+          icon.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.5" fill="currentColor"/></svg>';
           const labelSpan = document.createElement('span');
           labelSpan.className = 'agyloom-phase-silent-label';
           silentHead.appendChild(icon);
@@ -2387,9 +2450,9 @@
         subParts.push(`${phase.thinkingText.length} chars`);
         const subText = subParts.join(' · ');
 
-        const iconWrap = phaseEl.querySelector(':scope > .agyloom-think-head > .agyloom-think-icon');
-        const titleSpan = phaseEl.querySelector(':scope > .agyloom-think-head > .agyloom-think-title');
-        const subSpan = phaseEl.querySelector(':scope > .agyloom-think-head > .agyloom-think-sub');
+        const iconWrap = phaseEl.querySelector('.agyloom-think-head > .agyloom-think-icon');
+        const titleSpan = phaseEl.querySelector('.agyloom-think-head > .agyloom-think-title');
+        const subSpan = phaseEl.querySelector('.agyloom-think-head > .agyloom-think-sub');
         if (titleSpan) {
           if (phase.isStreaming) titleSpan.classList.add('agyloom-shimmer-text');
           else titleSpan.classList.remove('agyloom-shimmer-text');
@@ -2472,22 +2535,15 @@
         trunkEl = document.createElement('div');
         trunkEl.className = 'agyloom-tree-trunk';
 
-        gutterEl = document.createElement('div');
-        gutterEl.className = 'agyloom-tree-bridge';
-        gutterEl.setAttribute('aria-hidden', 'true');
-
         branchesEl = document.createElement('div');
         branchesEl.className = 'agyloom-tree-branches';
-        branchesEl.innerHTML = `<svg class="agyloom-branch-fork-svg" viewBox="0 0 26 24" aria-hidden="true"><path d="M0 16 H13 V8 H26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/></svg>`;
 
         unitEl.appendChild(trunkEl);
-        unitEl.appendChild(gutterEl);
         unitEl.appendChild(branchesEl);
         ts.bodyEls.set(unit.key, unitEl);
         bodyEl.appendChild(unitEl);
       } else {
         trunkEl = unitEl.querySelector(':scope > .agyloom-tree-trunk');
-        gutterEl = unitEl.querySelector(':scope > .agyloom-tree-bridge');
         branchesEl = unitEl.querySelector(':scope > .agyloom-tree-branches');
       }
 
@@ -2499,7 +2555,6 @@
       reconcilePhaseNode(unit.lead, trunkEl, false);
 
       if (hasBranches) {
-        if (gutterEl) gutterEl.style.display = '';
         if (branchesEl) {
           branchesEl.style.display = '';
           const mergedFollowupChildren = [];
@@ -2518,7 +2573,6 @@
           reconcilePhaseNode(mergedFollowupPhase, branchesEl, true);
         }
       } else {
-        if (gutterEl) gutterEl.style.display = 'none';
         if (branchesEl) branchesEl.style.display = 'none';
       }
 
@@ -2531,6 +2585,10 @@
         ts.bodyEls.delete(id);
         ts.thinkStreams.delete(id);
       }
+    }
+
+    if (ts.expanded && !ts.toolsOnly) {
+      scheduleTreeBalance(bodyEl);
     }
   }
 
@@ -2640,7 +2698,7 @@
 
     return {
       injected: true,
-      version: '0.2.18-a',
+      version: '0.2.21-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3454,7 +3512,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.18-a',
+    version: '0.2.21-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

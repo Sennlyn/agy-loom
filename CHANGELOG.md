@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.21-a] - 2026-12-16
+
+### Changed
+
+- Replaced stepped polyline branch connectors with a single straight horizontal connector line (`.agyloom-think-hline`) extending directly from the `Thought for` header bar to the aligned right-hand `Follow-up` branch column (`.agyloom-tree-branches` aligned at top).
+- Added dynamic vertical height balancing (`balanceTreeUnits` + `ResizeObserver` on `.agyloom-chain-body` using `--agyloom-think-max-h`): when a `Thought` unit has a taller `Follow-up` branch column on the right, long thinking prose (`> 500` chars) automatically expands past the `128px` cap to fill the column cleanly instead of leaving empty whitespace below the trunk.
+
 ## [0.2.18-a] - 2026-12-16
 
 ### Fixed
