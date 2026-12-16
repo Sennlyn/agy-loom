@@ -1328,15 +1328,18 @@
   }
 
   function isMarkdownInsideThinkingOrTools(md, scopeRoot) {
-    if (md.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]')) {
+    if (md.closest('[data-testid="thinking-collapsible-content"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]')) {
       return true;
     }
     let cur = md.parentElement;
-    while (cur && cur !== scopeRoot && (!scopeRoot || scopeRoot.contains(cur))) {
+    while (cur && (!scopeRoot || cur === scopeRoot || scopeRoot.contains(cur))) {
       if (cur.classList?.contains('relative') && cur.querySelector('[data-testid="thinking-collapsible-trigger"]')) {
-        return true;
+        if (!cur.querySelector('[data-testid="planner-response-text"]')) {
+          return true;
+        }
       }
       if (cur.hasAttribute?.('data-step-index')) break;
+      if (cur === scopeRoot) break;
       cur = cur.parentElement;
     }
     return false;
@@ -1360,7 +1363,7 @@
       'input, textarea, select, fieldset, iframe, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"], [data-testid*="approval"], [data-testid*="confirm"], [data-testid*="artifact"], [data-testid*="mcp-app"], form'
     );
     for (const node of interactive) {
-      if (!node.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]')) {
+      if (!node.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-content"]')) {
         return true;
       }
     }
@@ -1382,7 +1385,7 @@
     for (const child of stepList.children) {
       if (child.hasAttribute('data-agyloom-owned')) continue;
       const hasCollapsible = Boolean(
-        child.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"]')
+        child.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]')
       );
       const keepVisible = containsPreservedNative(child);
 
@@ -1391,10 +1394,18 @@
           child.removeAttribute('data-agyloom-native-hidden');
         }
         const subTriggers = child.querySelectorAll(
-          '[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"]'
+          '[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]'
         );
         for (const sub of subTriggers) {
           const tid = sub.getAttribute('data-testid');
+          if (tid === 'thinking-collapsible-content') {
+            const box = sub.closest('.overflow-y-auto') || sub.closest('.relative');
+            const hideBox = (box && box !== child && child.contains(box) && !containsPreservedNative(box)) ? box : sub;
+            if (hideBox && !containsPreservedNative(hideBox)) {
+              hideBox.setAttribute('data-agyloom-native-hidden', '1');
+            }
+            continue;
+          }
           const rel = (tid === 'thinking-collapsible-trigger' || tid === 'tool-group-collapsible')
             ? sub.closest('.relative')
             : null;
@@ -1403,6 +1414,18 @@
             : sub;
           if (hideTarget && !containsPreservedNative(hideTarget)) {
             hideTarget.setAttribute('data-agyloom-native-hidden', '1');
+          }
+          if (hideTarget === sub && sub.nextElementSibling && !containsPreservedNative(sub.nextElementSibling)) {
+            sub.nextElementSibling.setAttribute('data-agyloom-native-hidden', '1');
+          }
+        }
+        if (containsStepPlan(child)) {
+          for (const planEl of child.querySelectorAll('[data-testid="step-plan"]')) {
+            const siblings = planEl.parentElement ? planEl.parentElement.children : [];
+            for (const sib of siblings) {
+              if (sib === planEl || containsPreservedNative(sib)) continue;
+              sib.setAttribute('data-agyloom-native-hidden', '1');
+            }
           }
         }
       } else if (hasCollapsible || child.hasAttribute('data-step-index')) {
@@ -2095,7 +2118,7 @@
 
     return {
       injected: true,
-      version: '0.1.8-a',
+      version: '0.1.9-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -2262,7 +2285,7 @@
   function isEligibleReplyContainer(node) {
     const el = node.nodeType === 1 ? node : node.parentElement;
     if (!el || !el.isConnected) return false;
-    if (el.closest('[data-agyloom-owned="1"], [data-agyloom-native-hidden="1"], button, svg, style, script, textarea, input')) return false;
+    if (el.closest('[data-agyloom-owned="1"], [data-agyloom-native-hidden="1"], [data-testid="thinking-collapsible-content"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], button, svg, style, script, textarea, input')) return false;
     const lastResp = getLastAgentResponse();
     if (!lastResp || !lastResp.contains(el)) return false;
     return Boolean(el.closest('[data-markdown-root]'));
@@ -2908,7 +2931,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.1.8-a',
+    version: '0.1.9-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

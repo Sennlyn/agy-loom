@@ -91,8 +91,10 @@
 
 html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-agyloom-native-hidden="1"],
 html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-agyloom-native-hidden="1"][data-testid],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="thinking-collapsible-trigger"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="thinking-collapsible-content"],
 [data-agyloom-native-hidden="1"],
-[data-agyloom-replaced-turn="1"] > [data-step-list="true"] > .relative:not(:has([data-testid="planner-response-text"], [data-markdown-root], [data-testid="step-plan"], [data-testid="step-plan-chip"], input, textarea, select, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"], [data-testid*="approval"], [data-testid*="confirm"])) {
+[data-agyloom-replaced-turn="1"] > [data-step-list="true"] > .relative:not(:has([data-testid="planner-response-text"], [data-markdown-root]:not([data-testid="thinking-collapsible-content"] [data-markdown-root], [data-testid="worked-for-collapsible"] [data-markdown-root], [data-testid="tool-group-collapsible"] [data-markdown-root]), [data-testid="step-plan"], [data-testid="step-plan-chip"], input, textarea, select, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"], [data-testid*="approval"], [data-testid*="confirm"])) {
   display: none !important;
 }
 

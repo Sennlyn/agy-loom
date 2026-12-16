@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.9-a] - 2026-12-16
+
+### Fixed
+
+- Fixed native official thinking prose (`[data-testid="thinking-collapsible-content"]`) and native tool/thinking rows inside expanded `step-plan` containers remaining visible alongside AgyLoom after switching from Official Mode back to Loom Enhanced Mode.
+- Excluded `[data-testid="thinking-collapsible-content"]` from `isMarkdownInsideThinkingOrTools` / `containsFinalReply` / CSS `:has([data-markdown-root])` checks, hid sibling native rows next to `[data-testid="step-plan"]`, and enforced `display: none !important` for native thinking triggers/content inside replaced turns.
+
 ## [0.1.8-a] - 2026-12-15
 
 ### Fixed
