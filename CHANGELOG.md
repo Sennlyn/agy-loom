@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0-a] - 2026-12-16
+
+### Added
+
+- Replaced the plain static status dot in `.agyloom-task-banner` with a multi-kind animated AI status cluster (`.agyloom-status-cluster`):
+  - Completed state displays a clean dual-ring checkmark micro-badge (`data-kind="done"`).
+  - Active running tools render distinct category-specific animated indicators in real time (`thinking`: Gemini multi-color prism sparkle; `terminal`: blinking cursor block; `read`: GPT-style spinning radar arc; `write`: Grok-style alternating breathing orbs; `mcp`: counter-orbiting rings; `skill`: twinkling crystal star + satellite; `web`: concentric sonar ripple; `agent`: twin orbiting spheres; `question`: breathing alert ring).
+  - Concurrent active categories (up to 4 distinct types + `+N` overflow pill) display simultaneously side-by-side with tooltips and a subtle live category summary (`· Terminal · Read`) beside `Working on your task`, falling back smoothly to Gemini Prism Sparkle during inter-tool gaps or final streaming text.
+
 ## [0.1.13-a] - 2026-12-16
 
 ### Changed

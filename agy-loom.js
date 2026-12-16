@@ -1667,6 +1667,82 @@
     if (itemEl.parentElement !== parentEl) parentEl.appendChild(itemEl);
   }
 
+  function renderStatusGlyphHtml(kind) {
+    switch (kind) {
+      case 'done':
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.6"/><circle cx="12" cy="12" r="5.5" fill="currentColor" fill-opacity="0.12"/><path d="M8.8 12.3l2.2 2.2 4.3-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      case 'thinking':
+        return ICONS.thinking;
+      case 'terminal':
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 7.5L10.5 12l-5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><rect class="agyloom-ind-cursor" x="13" y="6.5" width="5.5" height="11" rx="1.6" fill="currentColor"/></svg>`;
+      case 'read':
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.2"/><path class="agyloom-ind-arc" d="M12 4a8 8 0 0 1 7.6 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>`;
+      case 'write':
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ind-orb-a" cx="8.2" cy="12" r="3.4" fill="currentColor"/><circle class="agyloom-ind-orb-b" cx="16.2" cy="12" r="2.6" fill="currentColor" fill-opacity="0.72"/></svg>`;
+      case 'mcp':
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ind-orbit-outer" cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="14 7" stroke-linecap="round"/><circle class="agyloom-ind-orbit-inner" cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="7 5" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>`;
+      case 'skill':
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="agyloom-ind-star" d="M11 3l1.7 5.2L18 10l-5.3 1.8L11 17l-1.7-5.2L4 10l5.3-1.8Z" fill="currentColor"/><circle class="agyloom-ind-sat" cx="18.5" cy="5.5" r="1.8" fill="currentColor"/></svg>`;
+      case 'web':
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ind-sonar" cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>`;
+      case 'agent':
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><g class="agyloom-ind-pair"><circle cx="7.5" cy="12" r="3.1" fill="currentColor"/><circle cx="16.5" cy="12" r="3.1" fill="currentColor" fill-opacity="0.7"/></g></svg>`;
+      case 'question':
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="agyloom-ind-ring" cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/></svg>`;
+      default:
+        return `<svg viewBox="0 0 24 24" aria-hidden="true"><g class="agyloom-ind-pair"><circle cx="7" cy="12" r="2.1" fill="currentColor"/><circle cx="12" cy="12" r="2.1" fill="currentColor" fill-opacity="0.72"/><circle cx="17" cy="12" r="2.1" fill="currentColor" fill-opacity="0.45"/></g></svg>`;
+    }
+  }
+
+  const KIND_DISPLAY_NAMES = {
+    thinking: 'Thinking',
+    terminal: 'Terminal',
+    read: 'Read',
+    write: 'Write',
+    skill: 'Skill',
+    mcp: 'MCP',
+    web: 'Web',
+    agent: 'Agent',
+    question: 'Input',
+    other: 'Tool'
+  };
+
+  function collectActiveIndicators(model, isDisplayRunning, hasWaitingInput) {
+    if (!isDisplayRunning && !hasWaitingInput) return [];
+    const byKind = new Map();
+    const addKind = (kind, title) => {
+      if (!byKind.has(kind)) {
+        byKind.set(kind, {
+          kind,
+          label: KIND_DISPLAY_NAMES[kind] || 'Tool',
+          titles: []
+        });
+      }
+      const rec = byKind.get(kind);
+      if (title && rec.titles.length < 3 && !rec.titles.includes(title)) {
+        rec.titles.push(title);
+      }
+    };
+
+    for (const p of model.phases || []) {
+      if (p.isStreaming) addKind('thinking', 'Model reasoning');
+      for (const c of p.children || []) {
+        if (!c.isRunning) continue;
+        const k = c.special === 'skill' ? 'skill' : (c.special === 'mcp' ? 'mcp' : (c.cat || 'other'));
+        addKind(k, c.title || c.target);
+      }
+    }
+
+    if (byKind.size === 0) {
+      addKind('thinking', textQueue.length > 0 ? 'Writing response' : 'Model reasoning');
+    }
+
+    return Array.from(byKind.values()).map(item => ({
+      ...item,
+      tooltip: item.titles.length ? `${item.label}: ${item.titles.join(', ')}` : item.label
+    }));
+  }
+
   function renderTurnChain(respEl, model, isLatestTurn, isStreamingNow) {
     const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
     if (!stepList) return;
@@ -1709,12 +1785,15 @@
       taskBanner.className = 'agyloom-task-banner';
       taskBanner.setAttribute('data-agyloom-owned', '1');
 
-      const taskDot = document.createElement('span');
-      taskDot.className = 'agyloom-task-dot';
+      const statusCluster = document.createElement('span');
+      statusCluster.className = 'agyloom-status-cluster';
       const taskText = document.createElement('span');
       taskText.className = 'agyloom-task-banner-text';
-      taskBanner.appendChild(taskDot);
+      const activeCatsEl = document.createElement('span');
+      activeCatsEl.className = 'agyloom-task-active-cats';
+      taskBanner.appendChild(statusCluster);
       taskBanner.appendChild(taskText);
+      taskBanner.appendChild(activeCatsEl);
       taskBanner.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -1769,8 +1848,52 @@
       const hasWaitingInput = Boolean(
         isLatestTurn && model.phases.some(p => p.children.some(c => c.cat === 'question' && c.isRunning))
       );
-      taskBanner.setAttribute('data-running', isDisplayRunning ? '1' : '0');
+      taskBanner.setAttribute('data-running', (isDisplayRunning || hasWaitingInput) ? '1' : '0');
+      taskBanner.setAttribute('data-waiting', hasWaitingInput ? '1' : '0');
+
+      const activeKinds = isLatestTurn
+        ? collectActiveIndicators(model, isDisplayRunning, hasWaitingInput)
+        : [];
+      const statusCluster = taskBanner.querySelector('.agyloom-status-cluster');
+      if (statusCluster) {
+        const shownKinds = activeKinds.slice(0, 4);
+        const overflowKinds = Math.max(0, activeKinds.length - shownKinds.length);
+        const statusSig = (isDisplayRunning || hasWaitingInput)
+          ? `run:${shownKinds.map(k => `${k.kind}=${k.tooltip}`).join('|')}+${overflowKinds}`
+          : 'done';
+        if (taskBanner.dataset.agyloomStatusSig !== statusSig) {
+          taskBanner.dataset.agyloomStatusSig = statusSig;
+          statusCluster.textContent = '';
+          if (!isDisplayRunning && !hasWaitingInput) {
+            const g = document.createElement('span');
+            g.className = 'agyloom-state-glyph';
+            g.setAttribute('data-kind', 'done');
+            g.title = 'Completed';
+            g.innerHTML = renderStatusGlyphHtml('done');
+            statusCluster.appendChild(g);
+          } else {
+            for (const k of shownKinds) {
+              const g = document.createElement('span');
+              g.className = 'agyloom-state-glyph';
+              g.setAttribute('data-kind', k.kind);
+              g.setAttribute('data-active', '1');
+              g.title = k.tooltip;
+              g.innerHTML = renderStatusGlyphHtml(k.kind);
+              statusCluster.appendChild(g);
+            }
+            if (overflowKinds > 0) {
+              const more = document.createElement('span');
+              more.className = 'agyloom-cluster-more';
+              more.textContent = `+${overflowKinds}`;
+              more.title = activeKinds.slice(4).map(k => k.tooltip).join('\n');
+              statusCluster.appendChild(more);
+            }
+          }
+        }
+      }
+
       const taskText = taskBanner.querySelector('.agyloom-task-banner-text');
+      const activeCatsEl = taskBanner.querySelector('.agyloom-task-active-cats');
       if (taskText) {
         const toolWord = model.toolCount === 1 ? 'tool' : 'tools';
         const bannerLabel = hasWaitingInput
@@ -1781,8 +1904,14 @@
               ? `Done · Used ${model.toolCount} ${toolWord}`
               : (model.duration ? `Thought for ${model.duration}` : 'Thought')));
         if (taskText.textContent !== bannerLabel) taskText.textContent = bannerLabel;
-        if (isDisplayRunning) taskText.classList.add('agyloom-shimmer-text');
+        if (isDisplayRunning || hasWaitingInput) taskText.classList.add('agyloom-shimmer-text');
         else taskText.classList.remove('agyloom-shimmer-text');
+      }
+      if (activeCatsEl) {
+        const catsText = (isDisplayRunning || hasWaitingInput) && activeKinds.length > 0
+          ? `· ${activeKinds.map(k => k.label).join(' · ')}`
+          : '';
+        if (activeCatsEl.textContent !== catsText) activeCatsEl.textContent = catsText;
       }
     }
 
@@ -2188,7 +2317,7 @@
 
     return {
       injected: true,
-      version: '0.1.13-a',
+      version: '0.2.0-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3002,7 +3131,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.1.13-a',
+    version: '0.2.0-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
