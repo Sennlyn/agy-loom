@@ -378,7 +378,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 .agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-think-icon .agyloom-dot-rotor,
 .agyloom-tool-item[data-running="1"] .agyloom-tool-icon .agyloom-dot-rotor,
 .agyloom-branch-group[data-running="1"] > .agyloom-phase-silent-head .agyloom-dot-rotor {
-  animation: agyloom-dot-rotor-spin 2.2s linear infinite;
+  animation: agyloom-dot-rotor-spin 1.35s linear infinite;
 }
 
 .agyloom-dot {
@@ -990,9 +990,9 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
     display: block;
     position: absolute;
     left: -26px;
-    top: 6px;
+    top: 4px;
     width: 26px;
-    height: 28px;
+    height: 24px;
     color: color-mix(in srgb, var(--agyloom-skill-muted) 48%, var(--agyloom-line));
     pointer-events: none;
   }
@@ -1057,6 +1057,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   padding: 1px 0 1px 16px;
 }
 
+/* Orthogonal straight vertical stem + crisp 90-degree horizontal leaf ticks */
 .agyloom-phase-children::before {
   content: '';
   position: absolute;
@@ -1064,17 +1065,12 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   top: 0;
   bottom: 12px;
   width: 1.5px;
-  border-radius: 999px;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle)) 0%,
-    color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle)) 100%
-  );
+  border-radius: 0;
+  background: color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle));
   transition: background 0.2s ease, opacity 0.2s ease;
   pointer-events: none;
 }
 
-/* Curved branch elbow connecting stem -> each tool leaf (both trunk tools and right branch leaves) */
 .agyloom-phase-children > .agyloom-tool-item {
   position: relative;
   min-width: 0;
@@ -1084,29 +1080,26 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   content: '';
   position: absolute;
   left: -16px;
-  top: 1px;
-  width: 14px;
-  height: 12px;
-  border-left: 1.5px solid color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle));
-  border-bottom: 1.5px solid color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle));
-  border-bottom-left-radius: 7px;
+  top: 12px;
+  width: 13px;
+  height: 1.5px;
+  border: none;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle));
   pointer-events: none;
-  transition: border-color 0.16s ease;
+  transition: background-color 0.16s ease;
 }
 
-/* Tools dispatched after a thinking step get a deeper indented trunk-stem rail + tinted curved branches */
+/* Tools dispatched after a thinking step get a deeper indented orthogonal trunk rail */
 .agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children {
   width: calc(100% - 22px);
   margin: 2px 0 3px 22px;
   padding: 1px 0 1px 16px;
 }
 
-.agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children::before {
-  background: color-mix(in srgb, var(--agyloom-skill-muted) 42%, var(--agyloom-line));
-}
-
+.agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children::before,
 .agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children > .agyloom-tool-item::before {
-  border-color: color-mix(in srgb, var(--agyloom-skill-muted) 42%, var(--agyloom-line));
+  background: color-mix(in srgb, var(--agyloom-skill-muted) 42%, var(--agyloom-line));
 }
 
 .agyloom-phase-node[data-has-think="0"] > .agyloom-phase-children,
@@ -1115,14 +1108,14 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   margin-left: 8px;
 }
 
-/* Hover illumination along active branch stem + leaf elbow */
+/* Hover illumination along active branch stem + horizontal leaf tick */
 .agyloom-phase-node:has(.agyloom-tool-row:hover) > .agyloom-phase-children::before,
 .agyloom-branch-group:has(.agyloom-tool-row:hover) > .agyloom-phase-children::before {
   background: color-mix(in srgb, var(--agyloom-skill-muted) 72%, var(--agyloom-ink));
 }
 
 .agyloom-phase-children > .agyloom-tool-item:has(> .agyloom-tool-row:hover)::before {
-  border-color: color-mix(in srgb, var(--agyloom-skill-muted) 78%, var(--agyloom-ink));
+  background: color-mix(in srgb, var(--agyloom-skill-muted) 78%, var(--agyloom-ink));
 }
 
 @container (min-width: 480px) {

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.18-a] - 2026-12-16
+
+### Fixed
+
+- Fixed mid-animation rotor resets during live tool execution (`renderToolItemNode` now preserves existing `.agyloom-tool-icon` nodes across live output/latency updates, `taskBanner` only rebuilds `.agyloom-status-cluster` when active category kinds change, and `.agyloom-phase-node` keeps `data-streaming="1"` while custom typewriter prose streaming is active).
+- Eliminated duplicate `Follow-up` headers inside the right-hand branch column by consolidating consecutive follow-up tools under a single shared `Follow-up · N tools` branch group per `Thought` unit.
+
+### Changed
+
+- Replaced curved branch connectors with crisp orthogonal 90° vertical-and-horizontal tree lines (`.agyloom-phase-children::before` vertical stem + `::before` horizontal leaf ticks, and `<path d="M0 16 H13 V8 H26"/>` right-angle step fork).
+- Sped up `.agyloom-dot-rotor` rotation to `1.35s` and added comet-head dot radius graduation to symmetric rings so active rotation is clearly visible across every tool category.
+
 ## [0.2.15-a] - 2026-12-16
 
 ### Fixed

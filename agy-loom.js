@@ -1585,18 +1585,23 @@
 
     if (itemEl.dataset.agyloomToolSig !== sig) {
       itemEl.dataset.agyloomToolSig = sig;
+      const dotKind = item.special === 'skill' ? 'skill' : (item.special === 'mcp' ? 'mcp' : (item.cat || 'other'));
+      const prevIcon = itemEl.querySelector(':scope > .agyloom-tool-row > .agyloom-tool-icon');
+      const iconBox = (prevIcon && prevIcon.getAttribute('data-agyloom-cat') === dotKind)
+        ? prevIcon
+        : (() => {
+            const box = document.createElement('span');
+            box.className = 'agyloom-tool-icon';
+            box.setAttribute('data-agyloom-cat', dotKind);
+            box.innerHTML = renderStatusGlyphHtml(dotKind);
+            return box;
+          })();
       itemEl.textContent = '';
 
       const rowBtn = document.createElement('button');
       rowBtn.type = 'button';
       rowBtn.className = 'agyloom-tool-row';
       rowBtn.title = item.title || item.target;
-
-      const iconBox = document.createElement('span');
-      iconBox.className = 'agyloom-tool-icon';
-      const dotKind = item.special === 'skill' ? 'skill' : (item.special === 'mcp' ? 'mcp' : (item.cat || 'other'));
-      iconBox.setAttribute('data-agyloom-cat', dotKind);
-      iconBox.innerHTML = renderStatusGlyphHtml(dotKind);
       rowBtn.appendChild(iconBox);
 
       if (item.badgeLabel) {
@@ -1731,94 +1736,94 @@
           dot(18.2, 7.6, 1.9, 735)
         ].join(''));
       case 'terminal':
-        // 6-dot circular turbine ring (non-rectangular alternating radii)
+        // 6-dot turbine ring with comet-head radius graduation
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.6, 2.2, 0),
-          dot(18.4, 8.3, 1.75, 130),
-          dot(18.4, 15.7, 2.2, 260),
-          dot(12, 19.4, 1.75, 390),
-          dot(5.6, 15.7, 2.2, 520),
-          dot(5.6, 8.3, 1.75, 650)
+          dot(12, 4.6, 2.35, 0),
+          dot(18.4, 8.3, 2.05, 130),
+          dot(18.4, 15.7, 1.75, 260),
+          dot(12, 19.4, 1.5, 390),
+          dot(5.6, 15.7, 1.75, 520),
+          dot(5.6, 8.3, 2.05, 650)
         ].join(''));
       case 'read':
-        // 8-dot circular orbit star-ring chaser
+        // 8-dot circular comet-orbit ring (graduated head-to-tail)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.1, 1.85, 0),
-          dot(17.6, 6.4, 1.85, 100),
+          dot(12, 4.1, 2.25, 0),
+          dot(17.6, 6.4, 2.05, 100),
           dot(19.9, 12, 1.85, 200),
-          dot(17.6, 17.6, 1.85, 300),
-          dot(12, 19.9, 1.85, 400),
-          dot(6.4, 17.6, 1.85, 500),
-          dot(4.1, 12, 1.85, 600),
-          dot(6.4, 6.4, 1.85, 700)
+          dot(17.6, 17.6, 1.65, 300),
+          dot(12, 19.9, 1.45, 400),
+          dot(6.4, 17.6, 1.6, 500),
+          dot(4.1, 12, 1.8, 600),
+          dot(6.4, 6.4, 2.0, 700)
         ].join(''));
       case 'write':
         // 5-dot crescent comet arc (non-rectangular graduated arc)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(5.2, 15.6, 1.5, 0),
+          dot(5.2, 15.6, 1.45, 0),
           dot(7.8, 10.6, 1.8, 120),
-          dot(12, 7.6, 2.15, 240),
+          dot(12, 7.6, 2.2, 240),
           dot(16.4, 10.2, 1.95, 360),
           dot(18.8, 14.8, 1.65, 480)
         ].join(''));
       case 'mcp':
-        // 7-dot hexagonal honeycomb ring + hub
+        // 7-dot hexagonal honeycomb ring + graduated outer wave
         return wrapRotor('agyloom-dots-orbit', [
           dot(12, 12, 2.1, 0),
-          dot(12, 4.5, 1.85, 110),
-          dot(18.5, 8.25, 1.85, 220),
-          dot(18.5, 15.75, 1.85, 330),
-          dot(12, 19.5, 1.85, 440),
-          dot(5.5, 15.75, 1.85, 550),
-          dot(5.5, 8.25, 1.85, 660)
+          dot(12, 4.5, 2.15, 110),
+          dot(18.5, 8.25, 1.9, 220),
+          dot(18.5, 15.75, 1.65, 330),
+          dot(12, 19.5, 1.45, 440),
+          dot(5.5, 15.75, 1.65, 550),
+          dot(5.5, 8.25, 1.9, 660)
         ].join(''));
       case 'skill':
-        // 9-dot diamond star constellation (8-ray non-rectangular cross)
+        // 9-dot asymmetric diamond star constellation
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 12, 2.0, 0),
-          dot(12, 7.6, 1.65, 110),
-          dot(16.4, 12, 1.65, 220),
-          dot(12, 16.4, 1.65, 330),
-          dot(7.6, 12, 1.65, 440),
-          dot(12, 4.2, 1.9, 160),
-          dot(19.8, 12, 1.9, 320),
-          dot(12, 19.8, 1.9, 480),
-          dot(4.2, 12, 1.9, 640)
+          dot(12, 12, 2.05, 0),
+          dot(12, 7.6, 1.7, 110),
+          dot(16.4, 12, 1.6, 220),
+          dot(12, 16.4, 1.5, 330),
+          dot(7.6, 12, 1.6, 440),
+          dot(12, 4.2, 2.2, 160),
+          dot(19.8, 12, 1.85, 320),
+          dot(12, 19.8, 1.55, 480),
+          dot(4.2, 12, 1.85, 640)
         ].join(''));
       case 'web':
         // 6-dot concentric double-triangle orbit
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.5, 1.9, 0),
-          dot(18.5, 15.75, 1.9, 260),
-          dot(5.5, 15.75, 1.9, 520),
-          dot(12, 9, 1.65, 130),
-          dot(14.6, 13.5, 1.65, 390),
-          dot(9.4, 13.5, 1.65, 650)
+          dot(12, 4.5, 2.15, 0),
+          dot(18.5, 15.75, 1.85, 260),
+          dot(5.5, 15.75, 1.55, 520),
+          dot(12, 9, 1.75, 130),
+          dot(14.6, 13.5, 1.55, 390),
+          dot(9.4, 13.5, 1.4, 650)
         ].join(''));
       case 'agent':
-        // 4-dot pinwheel triangle + core hub
+        // 4-dot pinwheel triangle + core hub (graduated blades)
         return wrapRotor('agyloom-dots-orbit', [
           dot(12, 12.6, 1.75, 0),
-          dot(12, 5.2, 2.25, 160),
-          dot(6.2, 16.8, 2.25, 320),
-          dot(17.8, 16.8, 2.25, 480)
+          dot(12, 5.0, 2.4, 160),
+          dot(6.2, 16.8, 2.05, 320),
+          dot(17.8, 16.8, 1.7, 480)
         ].join(''));
       case 'question':
-        // 5-dot regular pentagon ring (non-rectangular)
+        // 5-dot regular pentagon ring (graduated)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.6, 2.05, 0),
-          dot(19.0, 9.7, 2.05, 150),
-          dot(16.3, 18.0, 2.05, 300),
-          dot(7.7, 18.0, 2.05, 450),
-          dot(5.0, 9.7, 2.05, 600)
+          dot(12, 4.6, 2.25, 0),
+          dot(19.0, 9.7, 2.0, 150),
+          dot(16.3, 18.0, 1.75, 300),
+          dot(7.7, 18.0, 1.55, 450),
+          dot(5.0, 9.7, 1.85, 600)
         ].join(''));
       default:
-        // 4-dot tilted diamond ring
+        // 4-dot tilted diamond ring (graduated)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 5.2, 2.1, 0),
-          dot(18.8, 12, 2.1, 180),
-          dot(12, 18.8, 2.1, 360),
-          dot(5.2, 12, 2.1, 540)
+          dot(12, 5.2, 2.35, 0),
+          dot(18.8, 12, 2.0, 180),
+          dot(12, 18.8, 1.65, 360),
+          dot(5.2, 12, 1.9, 540)
         ].join(''));
     }
   }
@@ -2022,7 +2027,7 @@
         const shownKinds = activeKinds.slice(0, 4);
         const overflowKinds = Math.max(0, activeKinds.length - shownKinds.length);
         const statusSig = (isDisplayRunning || hasWaitingInput)
-          ? `run:${shownKinds.map(k => `${k.kind}=${k.tooltip}`).join('|')}+${overflowKinds}`
+          ? `run:${shownKinds.map(k => k.kind).join(',')}+${overflowKinds}`
           : 'done';
         if (taskBanner.dataset.agyloomStatusSig !== statusSig) {
           taskBanner.dataset.agyloomStatusSig = statusSig;
@@ -2052,6 +2057,13 @@
               statusCluster.appendChild(more);
             }
           }
+        } else if (isDisplayRunning || hasWaitingInput) {
+          const glyphs = statusCluster.querySelectorAll(':scope > .agyloom-state-glyph[data-kind]');
+          shownKinds.forEach((k, idx) => {
+            if (glyphs[idx] && glyphs[idx].title !== k.tooltip) {
+              glyphs[idx].title = k.tooltip;
+            }
+          });
         }
       }
 
@@ -2358,7 +2370,9 @@
 
       if (phase.hasThinking) {
         phaseEl.setAttribute('data-think-open', !ts.collapsedThinks.has(phase.id) ? '1' : '0');
-        phaseEl.setAttribute('data-streaming', phase.isStreaming ? '1' : '0');
+        const tObjStream = ts.thinkStreams.get(phase.id);
+        const isPhaseVisuallyStreaming = Boolean(phase.isStreaming || tObjStream?.inQueue);
+        phaseEl.setAttribute('data-streaming', isPhaseVisuallyStreaming ? '1' : '0');
         const liveSec = phase.isStreaming && phase.startedAtMs
           ? Math.max(1, Math.floor((Date.now() - phase.startedAtMs) / 1000))
           : phase.durSec;
@@ -2464,7 +2478,7 @@
 
         branchesEl = document.createElement('div');
         branchesEl.className = 'agyloom-tree-branches';
-        branchesEl.innerHTML = `<svg class="agyloom-branch-fork-svg" viewBox="0 0 28 28" aria-hidden="true"><circle cx="2.5" cy="18" r="2.2" fill="currentColor"/><path d="M2.5 18 C 12 18, 13 8, 28 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+        branchesEl.innerHTML = `<svg class="agyloom-branch-fork-svg" viewBox="0 0 26 24" aria-hidden="true"><path d="M0 16 H13 V8 H26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"/></svg>`;
 
         unitEl.appendChild(trunkEl);
         unitEl.appendChild(gutterEl);
@@ -2488,9 +2502,20 @@
         if (gutterEl) gutterEl.style.display = '';
         if (branchesEl) {
           branchesEl.style.display = '';
+          const mergedFollowupChildren = [];
           for (const fPhase of unit.followups) {
-            reconcilePhaseNode(fPhase, branchesEl, true);
+            mergedFollowupChildren.push(...fPhase.children);
           }
+          const mergedFollowupPhase = {
+            id: `branches_${unit.lead.id}`,
+            kind: 'followup',
+            hasThinking: false,
+            thinkingText: '',
+            durSec: 0,
+            isStreaming: false,
+            children: mergedFollowupChildren
+          };
+          reconcilePhaseNode(mergedFollowupPhase, branchesEl, true);
         }
       } else {
         if (gutterEl) gutterEl.style.display = 'none';
@@ -2615,7 +2640,7 @@
 
     return {
       injected: true,
-      version: '0.2.15-a',
+      version: '0.2.18-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3429,7 +3454,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.15-a',
+    version: '0.2.18-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
