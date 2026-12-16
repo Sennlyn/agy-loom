@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.22-a] - 2026-12-16
+
+### Fixed
+
+- Standardized all 10 dot-array formations in `renderStatusGlyphHtml` to clean, symmetrical geometric coordinates with uniform ring dot radii (removing the irregular Fibonacci spiral and comet-tail size taper so stopped icons look crisp and orderly rather than scattered or uneven).
+
 ## [0.2.21-a] - 2026-12-16
 
 ### Changed

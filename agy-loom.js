@@ -1776,106 +1776,100 @@
       case 'done':
         return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.6"/><circle cx="12" cy="12" r="5.5" fill="currentColor" fill-opacity="0.12"/><path d="M8.8 12.3l2.2 2.2 4.3-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
       case 'thinking':
-        // 8-dot Fibonacci vortex spiral (non-rectangular, spins smoothly when active)
+        // 9-dot symmetrical rosette (center hub + 8 equal circle dots, clean & orderly at rest)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 12, 1.8, 0),
-          dot(14.8, 10.2, 1.75, 105),
-          dot(16.9, 13.5, 1.8, 210),
-          dot(13.2, 17.3, 1.85, 315),
-          dot(7.8, 15.8, 1.9, 420),
-          dot(6.4, 9.6, 1.95, 525),
-          dot(11.6, 5.2, 2.0, 630),
-          dot(18.2, 7.6, 1.9, 735)
+          dot(12, 12, 2.0, 0),
+          dot(12, 4.4, 1.65, 100),
+          dot(17.37, 6.63, 1.65, 200),
+          dot(19.6, 12, 1.65, 300),
+          dot(17.37, 17.37, 1.65, 400),
+          dot(12, 19.6, 1.65, 500),
+          dot(6.63, 17.37, 1.65, 600),
+          dot(4.4, 12, 1.65, 700),
+          dot(6.63, 6.63, 1.65, 800)
         ].join(''));
       case 'terminal':
-        // 6-dot turbine ring with comet-head radius graduation
+        // 6-dot regular hexagon ring (equal dot radii)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.6, 2.35, 0),
-          dot(18.4, 8.3, 2.05, 130),
-          dot(18.4, 15.7, 1.75, 260),
-          dot(12, 19.4, 1.5, 390),
-          dot(5.6, 15.7, 1.75, 520),
-          dot(5.6, 8.3, 2.05, 650)
+          dot(12, 4.8, 2.0, 0),
+          dot(18.24, 8.4, 2.0, 130),
+          dot(18.24, 15.6, 2.0, 260),
+          dot(12, 19.2, 2.0, 390),
+          dot(5.76, 15.6, 2.0, 520),
+          dot(5.76, 8.4, 2.0, 650)
         ].join(''));
       case 'read':
-        // 8-dot circular comet-orbit ring (graduated head-to-tail)
+        // 8-dot regular circle ring (equal dot radii)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.1, 2.25, 0),
-          dot(17.6, 6.4, 2.05, 100),
-          dot(19.9, 12, 1.85, 200),
-          dot(17.6, 17.6, 1.65, 300),
-          dot(12, 19.9, 1.45, 400),
-          dot(6.4, 17.6, 1.6, 500),
-          dot(4.1, 12, 1.8, 600),
-          dot(6.4, 6.4, 2.0, 700)
+          dot(12, 4.2, 1.85, 0),
+          dot(17.52, 6.48, 1.85, 100),
+          dot(19.8, 12, 1.85, 200),
+          dot(17.52, 17.52, 1.85, 300),
+          dot(12, 19.8, 1.85, 400),
+          dot(6.48, 17.52, 1.85, 500),
+          dot(4.2, 12, 1.85, 600),
+          dot(6.48, 6.48, 1.85, 700)
         ].join(''));
       case 'write':
-        // 5-dot crescent comet arc (non-rectangular graduated arc)
-        return wrapRotor('agyloom-dots-orbit', [
-          dot(5.2, 15.6, 1.45, 0),
-          dot(7.8, 10.6, 1.8, 120),
-          dot(12, 7.6, 2.2, 240),
-          dot(16.4, 10.2, 1.95, 360),
-          dot(18.8, 14.8, 1.65, 480)
+        // 3-dot symmetrical horizontal trio (equal dot radii)
+        return wrapRotor('agyloom-dots-bounce', [
+          dot(5.4, 12, 2.2, 0),
+          dot(12, 12, 2.2, 150),
+          dot(18.6, 12, 2.2, 300)
         ].join(''));
       case 'mcp':
-        // 7-dot hexagonal honeycomb ring + graduated outer wave
+        // 7-dot regular hexagonal honeycomb (hub + 6 equal outer dots)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 12, 2.1, 0),
-          dot(12, 4.5, 2.15, 110),
-          dot(18.5, 8.25, 1.9, 220),
-          dot(18.5, 15.75, 1.65, 330),
-          dot(12, 19.5, 1.45, 440),
-          dot(5.5, 15.75, 1.65, 550),
-          dot(5.5, 8.25, 1.9, 660)
+          dot(12, 12, 1.95, 0),
+          dot(12, 4.6, 1.85, 110),
+          dot(18.41, 8.3, 1.85, 220),
+          dot(18.41, 15.7, 1.85, 330),
+          dot(12, 19.4, 1.85, 440),
+          dot(5.59, 15.7, 1.85, 550),
+          dot(5.59, 8.3, 1.85, 660)
         ].join(''));
       case 'skill':
-        // 9-dot asymmetric diamond star constellation
+        // 5-dot symmetrical diamond star (center + 4 equal cardinal dots)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 12, 2.05, 0),
-          dot(12, 7.6, 1.7, 110),
-          dot(16.4, 12, 1.6, 220),
-          dot(12, 16.4, 1.5, 330),
-          dot(7.6, 12, 1.6, 440),
-          dot(12, 4.2, 2.2, 160),
-          dot(19.8, 12, 1.85, 320),
-          dot(12, 19.8, 1.55, 480),
-          dot(4.2, 12, 1.85, 640)
+          dot(12, 12, 2.1, 0),
+          dot(12, 4.8, 2.0, 140),
+          dot(19.2, 12, 2.0, 280),
+          dot(12, 19.2, 2.0, 420),
+          dot(4.8, 12, 2.0, 560)
         ].join(''));
       case 'web':
-        // 6-dot concentric double-triangle orbit
+        // 6-dot symmetrical concentric triangles (equal outer trio + equal inner trio)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.5, 2.15, 0),
+          dot(12, 4.5, 1.85, 0),
           dot(18.5, 15.75, 1.85, 260),
-          dot(5.5, 15.75, 1.55, 520),
-          dot(12, 9, 1.75, 130),
-          dot(14.6, 13.5, 1.55, 390),
-          dot(9.4, 13.5, 1.4, 650)
+          dot(5.5, 15.75, 1.85, 520),
+          dot(12, 9.0, 1.6, 130),
+          dot(14.6, 13.5, 1.6, 390),
+          dot(9.4, 13.5, 1.6, 650)
         ].join(''));
       case 'agent':
-        // 4-dot pinwheel triangle + core hub (graduated blades)
+        // 3-dot equilateral triangle (equal dot radii)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 12.6, 1.75, 0),
-          dot(12, 5.0, 2.4, 160),
-          dot(6.2, 16.8, 2.05, 320),
-          dot(17.8, 16.8, 1.7, 480)
+          dot(12, 5.2, 2.25, 0),
+          dot(6.11, 15.4, 2.25, 220),
+          dot(17.89, 15.4, 2.25, 440)
         ].join(''));
       case 'question':
-        // 5-dot regular pentagon ring (graduated)
+        // 5-dot regular pentagon (equal dot radii)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.6, 2.25, 0),
-          dot(19.0, 9.7, 2.0, 150),
-          dot(16.3, 18.0, 1.75, 300),
-          dot(7.7, 18.0, 1.55, 450),
-          dot(5.0, 9.7, 1.85, 600)
+          dot(12, 4.6, 2.0, 0),
+          dot(19.04, 9.71, 2.0, 150),
+          dot(16.35, 17.99, 2.0, 300),
+          dot(7.65, 17.99, 2.0, 450),
+          dot(4.96, 9.71, 2.0, 600)
         ].join(''));
       default:
-        // 4-dot tilted diamond ring (graduated)
+        // 4-dot symmetrical diamond ring (equal dot radii)
         return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 5.2, 2.35, 0),
-          dot(18.8, 12, 2.0, 180),
-          dot(12, 18.8, 1.65, 360),
-          dot(5.2, 12, 1.9, 540)
+          dot(12, 5.0, 2.1, 0),
+          dot(19.0, 12, 2.1, 180),
+          dot(12, 19.0, 2.1, 360),
+          dot(5.0, 12, 2.1, 540)
         ].join(''));
     }
   }
@@ -2698,7 +2692,7 @@
 
     return {
       injected: true,
-      version: '0.2.21-a',
+      version: '0.2.22-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3512,7 +3506,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.21-a',
+    version: '0.2.22-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
