@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.23-a] - 2026-12-16
+
+### Fixed
+
+- Restored chronological display for multi-part assistant turns: each non-empty `plannerResponse.response` is rendered as a normal Markdown reply segment immediately after its own `Thought` phase and before that phase's dispatched tools; following `Thought` phases remain after that reply instead of all being held above a single native reply block.
+- Reuses and hides the matching native `[data-testid="planner-response-text"]` node by `sourceTrajectoryStepInfo.stepIndex` to preserve Antigravity's Markdown formatting while preventing duplicate text. Plain-text fallback renders until the native Markdown node arrives.
+- Treats any reply segment as a tree-unit boundary so zero-thinking follow-up calls cannot be visually attached across an intervening assistant reply.
+
 ## [0.2.22-a] - 2026-12-16
 
 ### Fixed

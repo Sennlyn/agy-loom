@@ -942,6 +942,30 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   min-width: 0;
 }
 
+.agyloom-reply-segment {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 5px 0 8px 0;
+  padding: 3px 6px 4px 7px;
+  border-left: 1.5px solid color-mix(in srgb, var(--agyloom-line) 85%, var(--agyloom-subtle));
+  box-sizing: border-box;
+  color: var(--agyloom-ink);
+  font-size: 13.5px;
+  line-height: 1.58;
+}
+
+.agyloom-reply-native,
+.agyloom-reply-fallback {
+  display: block;
+  min-width: 0;
+  color: inherit;
+}
+
+.agyloom-reply-segment [data-markdown-root] {
+  color: inherit;
+}
+
 .agyloom-think-bar {
   display: flex;
   align-items: center;

@@ -898,6 +898,8 @@
           id: phaseId,
           kind: thinkText ? 'thought' : (phases.length > 0 ? 'followup' : 'direct'),
           metaIdx: stepMetaIdx,
+          responseStepIndex: st?.metadata?.sourceTrajectoryStepInfo?.stepIndex ?? null,
+          replyText: respText,
           hasThinking: Boolean(thinkText),
           thinkingText: thinkText ? v.thinking : '',
           durSec: durSec || fallbackSec,
@@ -931,7 +933,7 @@
           }
         }
 
-        if (phase.hasThinking || phase.children.length > 0) {
+        if (phase.hasThinking || phase.children.length > 0 || phase.replyText) {
           phases.push(phase);
           if (stepMetaIdx !== null && stepMetaIdx !== undefined) {
             phaseByMetaIdx.set(stepMetaIdx, phase);
@@ -2312,8 +2314,11 @@
 
     const treeUnits = [];
     for (const phase of model.phases) {
-      if (!phase.hasThinking && phase.kind === 'followup' && treeUnits.length > 0) {
-        treeUnits[treeUnits.length - 1].followups.push(phase);
+      const previous = treeUnits[treeUnits.length - 1];
+      const canAttachFollowup = !phase.hasThinking && !phase.replyText && phase.kind === 'followup' &&
+        previous && !previous.lead.replyText;
+      if (canAttachFollowup) {
+        previous.followups.push(phase);
       } else {
         treeUnits.push({ key: `unit_${phase.id}`, lead: phase, followups: [] });
       }
@@ -2415,6 +2420,11 @@
           phaseEl.appendChild(silentHead);
         }
 
+        const replyEl = document.createElement('div');
+        replyEl.className = 'agyloom-reply-segment';
+        replyEl.setAttribute('data-agyloom-owned', '1');
+        phaseEl.appendChild(replyEl);
+
         childrenEl = document.createElement('div');
         childrenEl.className = 'agyloom-phase-children';
         phaseEl.appendChild(childrenEl);
@@ -2424,6 +2434,43 @@
 
       phaseEl.setAttribute('data-has-tools', phase.children.length > 0 ? '1' : '0');
       phaseEl.setAttribute('data-has-think', phase.hasThinking ? '1' : '0');
+
+      const replyEl = phaseEl.querySelector(':scope > .agyloom-reply-segment');
+      if (replyEl) {
+        const replyText = String(phase.replyText || '').trim();
+        if (replyText) {
+          replyEl.style.display = '';
+          const nativeSelector = phase.responseStepIndex !== null && phase.responseStepIndex !== undefined
+            ? `[data-step-index="${CSS.escape(String(phase.responseStepIndex))}"] [data-testid="planner-response-text"]`
+            : '';
+          const nativeReply = nativeSelector ? respEl.querySelector(nativeSelector) : null;
+          if (nativeReply) nativeReply.setAttribute('data-agyloom-native-hidden', '1');
+          const nativeHtml = nativeReply?.innerHTML || '';
+          const hasRenderedNativeContent = Boolean(nativeReply && nativeHtml.trim() && (nativeReply.textContent || '').trim());
+          const replySig = `${replyText.length}:${replyText.slice(0, 48)}|${hasRenderedNativeContent ? nativeHtml : 'fallback'}`;
+          if (replyEl.dataset.agyloomReplySig !== replySig) {
+            replyEl.dataset.agyloomReplySig = replySig;
+            if (hasRenderedNativeContent) {
+              const clone = nativeReply.cloneNode(true);
+              clone.removeAttribute('data-testid');
+              clone.removeAttribute('data-step-index');
+              clone.removeAttribute('data-agyloom-native-hidden');
+              clone.setAttribute('data-agyloom-owned', '1');
+              clone.classList.add('agyloom-reply-native');
+              replyEl.replaceChildren(clone);
+            } else {
+              const fallback = document.createElement('div');
+              fallback.className = 'agyloom-reply-fallback';
+              fallback.textContent = replyText;
+              replyEl.replaceChildren(fallback);
+            }
+          }
+        } else {
+          replyEl.style.display = 'none';
+          replyEl.replaceChildren();
+          delete replyEl.dataset.agyloomReplySig;
+        }
+      }
 
       if (phase.hasThinking) {
         phaseEl.setAttribute('data-think-open', !ts.collapsedThinks.has(phase.id) ? '1' : '0');
@@ -2692,7 +2739,7 @@
 
     return {
       injected: true,
-      version: '0.2.22-a',
+      version: '0.2.23-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3506,7 +3553,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.22-a',
+    version: '0.2.23-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
