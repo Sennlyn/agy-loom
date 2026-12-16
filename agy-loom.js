@@ -1713,54 +1713,57 @@
   function renderStatusGlyphHtml(kind) {
     const dot = (cx, cy, r, d, cls = 'agyloom-dot') =>
       `<circle class="${cls}" cx="${cx}" cy="${cy}" r="${r}" style="--d:${d}ms"/>`;
+    const wrapRotor = (svgCls, inner) =>
+      `<svg class="agyloom-dot-svg ${svgCls}" viewBox="0 0 24 24" aria-hidden="true"><g class="agyloom-dot-rotor">${inner}</g></svg>`;
     switch (kind) {
       case 'done':
         return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.6"/><circle cx="12" cy="12" r="5.5" fill="currentColor" fill-opacity="0.12"/><path d="M8.8 12.3l2.2 2.2 4.3-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
       case 'thinking':
-        // 3x3 Perplexity/AI Dot Matrix perimeter clockwise spiral loop
-        return `<svg class="agyloom-dot-svg agyloom-dots-matrix" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(5, 5, 2.05, 0),
-          dot(12, 5, 2.05, 105),
-          dot(19, 5, 2.05, 210),
-          dot(19, 12, 2.05, 315),
-          dot(19, 19, 2.05, 420),
-          dot(12, 19, 2.05, 525),
-          dot(5, 19, 2.05, 630),
-          dot(5, 12, 2.05, 735),
-          dot(12, 12, 2.05, 840)
-        ].join('')}</svg>`;
+        // 8-dot Fibonacci vortex spiral (non-rectangular, spins smoothly when active)
+        return wrapRotor('agyloom-dots-orbit', [
+          dot(12, 12, 1.8, 0),
+          dot(14.8, 10.2, 1.75, 105),
+          dot(16.9, 13.5, 1.8, 210),
+          dot(13.2, 17.3, 1.85, 315),
+          dot(7.8, 15.8, 1.9, 420),
+          dot(6.4, 9.6, 1.95, 525),
+          dot(11.6, 5.2, 2.0, 630),
+          dot(18.2, 7.6, 1.9, 735)
+        ].join(''));
       case 'terminal':
-        // 2x3 Braille 6-dot CLI loop (Claude Code / Warp style)
-        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(8.2, 5.2, 2.1, 0),
-          dot(15.8, 5.2, 2.1, 130),
-          dot(15.8, 12, 2.1, 260),
-          dot(15.8, 18.8, 2.1, 390),
-          dot(8.2, 18.8, 2.1, 520),
-          dot(8.2, 12, 2.1, 650)
-        ].join('')}</svg>`;
+        // 6-dot circular turbine ring (non-rectangular alternating radii)
+        return wrapRotor('agyloom-dots-orbit', [
+          dot(12, 4.6, 2.2, 0),
+          dot(18.4, 8.3, 1.75, 130),
+          dot(18.4, 15.7, 2.2, 260),
+          dot(12, 19.4, 1.75, 390),
+          dot(5.6, 15.7, 2.2, 520),
+          dot(5.6, 8.3, 1.75, 650)
+        ].join(''));
       case 'read':
-        // 8-dot rotating circular orbit chaser (ChatGPT / OpenAI style)
-        return `<svg class="agyloom-dot-svg agyloom-dots-orbit" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(12, 4, 1.85, 0),
-          dot(17.66, 6.34, 1.85, 100),
-          dot(20, 12, 1.85, 200),
-          dot(17.66, 17.66, 1.85, 300),
-          dot(12, 20, 1.85, 400),
-          dot(6.34, 17.66, 1.85, 500),
-          dot(4, 12, 1.85, 600),
-          dot(6.34, 6.34, 1.85, 700)
-        ].join('')}</svg>`;
+        // 8-dot circular orbit star-ring chaser
+        return wrapRotor('agyloom-dots-orbit', [
+          dot(12, 4.1, 1.85, 0),
+          dot(17.6, 6.4, 1.85, 100),
+          dot(19.9, 12, 1.85, 200),
+          dot(17.6, 17.6, 1.85, 300),
+          dot(12, 19.9, 1.85, 400),
+          dot(6.4, 17.6, 1.85, 500),
+          dot(4.1, 12, 1.85, 600),
+          dot(6.4, 6.4, 1.85, 700)
+        ].join(''));
       case 'write':
-        // 3-dot horizontal typing bounce wave (ChatGPT / iMessage style)
-        return `<svg class="agyloom-dot-svg agyloom-dots-bounce" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(4.8, 13, 2.4, 0),
-          dot(12, 13, 2.4, 150),
-          dot(19.2, 13, 2.4, 300)
-        ].join('')}</svg>`;
+        // 5-dot crescent comet arc (non-rectangular graduated arc)
+        return wrapRotor('agyloom-dots-orbit', [
+          dot(5.2, 15.6, 1.5, 0),
+          dot(7.8, 10.6, 1.8, 120),
+          dot(12, 7.6, 2.15, 240),
+          dot(16.4, 10.2, 1.95, 360),
+          dot(18.8, 14.8, 1.65, 480)
+        ].join(''));
       case 'mcp':
-        // 7-dot rotating hexagonal honeycomb clockwise chase
-        return `<svg class="agyloom-dot-svg agyloom-dots-orbit" viewBox="0 0 24 24" aria-hidden="true">${[
+        // 7-dot hexagonal honeycomb ring + hub
+        return wrapRotor('agyloom-dots-orbit', [
           dot(12, 12, 2.1, 0),
           dot(12, 4.5, 1.85, 110),
           dot(18.5, 8.25, 1.85, 220),
@@ -1768,49 +1771,55 @@
           dot(12, 19.5, 1.85, 440),
           dot(5.5, 15.75, 1.85, 550),
           dot(5.5, 8.25, 1.85, 660)
-        ].join('')}</svg>`;
+        ].join(''));
       case 'skill':
-        // 5-dot diamond sparkle clockwise loop
-        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(12, 12, 2.25, 0),
-          dot(12, 5, 1.9, 140),
-          dot(19, 12, 1.9, 280),
-          dot(12, 19, 1.9, 420),
-          dot(5, 12, 1.9, 560)
-        ].join('')}</svg>`;
+        // 9-dot diamond star constellation (8-ray non-rectangular cross)
+        return wrapRotor('agyloom-dots-orbit', [
+          dot(12, 12, 2.0, 0),
+          dot(12, 7.6, 1.65, 110),
+          dot(16.4, 12, 1.65, 220),
+          dot(12, 16.4, 1.65, 330),
+          dot(7.6, 12, 1.65, 440),
+          dot(12, 4.2, 1.9, 160),
+          dot(19.8, 12, 1.9, 320),
+          dot(12, 19.8, 1.9, 480),
+          dot(4.2, 12, 1.9, 640)
+        ].join(''));
       case 'web':
-        // 6-dot concentric rotating double-triangle sweep
-        return `<svg class="agyloom-dot-svg agyloom-dots-orbit" viewBox="0 0 24 24" aria-hidden="true">${[
+        // 6-dot concentric double-triangle orbit
+        return wrapRotor('agyloom-dots-orbit', [
           dot(12, 4.5, 1.9, 0),
           dot(18.5, 15.75, 1.9, 260),
           dot(5.5, 15.75, 1.9, 520),
           dot(12, 9, 1.65, 130),
           dot(14.6, 13.5, 1.65, 390),
           dot(9.4, 13.5, 1.65, 650)
-        ].join('')}</svg>`;
+        ].join(''));
       case 'agent':
-        // 3-dot rotating triangular collaboration cluster
-        return `<svg class="agyloom-dot-svg agyloom-dots-orbit" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(12, 6, 2.3, 0),
-          dot(6.5, 16.5, 2.3, 250),
-          dot(17.5, 16.5, 2.3, 500)
-        ].join('')}</svg>`;
+        // 4-dot pinwheel triangle + core hub
+        return wrapRotor('agyloom-dots-orbit', [
+          dot(12, 12.6, 1.75, 0),
+          dot(12, 5.2, 2.25, 160),
+          dot(6.2, 16.8, 2.25, 320),
+          dot(17.8, 16.8, 2.25, 480)
+        ].join(''));
       case 'question':
-        // 2x2 clockwise cycling waiting square dots
-        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(8, 8, 2.35, 0),
-          dot(16, 8, 2.35, 190),
-          dot(16, 16, 2.35, 380),
-          dot(8, 16, 2.35, 570)
-        ].join('')}</svg>`;
+        // 5-dot regular pentagon ring (non-rectangular)
+        return wrapRotor('agyloom-dots-orbit', [
+          dot(12, 4.6, 2.05, 0),
+          dot(19.0, 9.7, 2.05, 150),
+          dot(16.3, 18.0, 2.05, 300),
+          dot(7.7, 18.0, 2.05, 450),
+          dot(5.0, 9.7, 2.05, 600)
+        ].join(''));
       default:
-        // 2x2 clockwise alternating dots
-        return `<svg class="agyloom-dot-svg agyloom-dots-chase" viewBox="0 0 24 24" aria-hidden="true">${[
-          dot(8, 8, 2.2, 0),
-          dot(16, 8, 2.2, 190),
-          dot(16, 16, 2.2, 380),
-          dot(8, 16, 2.2, 570)
-        ].join('')}</svg>`;
+        // 4-dot tilted diamond ring
+        return wrapRotor('agyloom-dots-orbit', [
+          dot(12, 5.2, 2.1, 0),
+          dot(18.8, 12, 2.1, 180),
+          dot(12, 18.8, 2.1, 360),
+          dot(5.2, 12, 2.1, 540)
+        ].join(''));
     }
   }
 
@@ -2235,11 +2244,20 @@
       }
     }
 
-    // 2. Reconcile Parent-Child Phase Tree
+    // 2. Reconcile Schema B Two-Column Tree (Left: Trunk = Thought + Direct Tools, Right: Derived Follow-up Branches)
     const shouldAnimateNew = (performance.now() - mountedAt > 400) && isLatestTurn && isStreamingNow;
     const validIds = new Set();
 
+    const treeUnits = [];
     for (const phase of model.phases) {
+      if (!phase.hasThinking && phase.kind === 'followup' && treeUnits.length > 0) {
+        treeUnits[treeUnits.length - 1].followups.push(phase);
+      } else {
+        treeUnits.push({ key: `unit_${phase.id}`, lead: phase, followups: [] });
+      }
+    }
+
+    const reconcilePhaseNode = (phase, containerEl, isBranchMode = false) => {
       validIds.add(phase.id);
       let isNewPhaseEl = false;
       let phaseEl = ts.bodyEls.get(phase.id);
@@ -2248,10 +2266,9 @@
       if (!phaseEl) {
         isNewPhaseEl = true;
         phaseEl = document.createElement('div');
-        phaseEl.className = 'agyloom-phase-node';
+        phaseEl.className = isBranchMode ? 'agyloom-branch-group' : 'agyloom-phase-node';
         phaseEl.setAttribute('data-agyloom-owned', '1');
         ts.bodyEls.set(phase.id, phaseEl);
-        bodyEl.appendChild(phaseEl);
 
         if (phase.hasThinking) {
           const isOpen = !ts.collapsedThinks.has(phase.id);
@@ -2387,11 +2404,12 @@
           }
         }
       } else {
+        const anyChildRunning = phase.children.some(c => c.isRunning);
+        phaseEl.setAttribute('data-running', anyChildRunning ? '1' : '0');
         const silentHead = phaseEl.querySelector(':scope > .agyloom-phase-silent-head');
         if (silentHead) {
           const kind = phase.kind || 'followup';
           silentHead.setAttribute('data-kind', kind);
-          const anyChildRunning = phase.children.some(c => c.isRunning);
           silentHead.setAttribute('data-running', anyChildRunning ? '1' : '0');
           const labelSpan = silentHead.querySelector('.agyloom-phase-silent-label') || silentHead.querySelector('span:last-child');
           const allQuestions = phase.children.length > 0 && phase.children.every(c => c.cat === 'question');
@@ -2422,7 +2440,64 @@
         }
       }
 
-      if (phaseEl.parentElement !== bodyEl) bodyEl.appendChild(phaseEl);
+      if (phaseEl.parentElement !== containerEl) containerEl.appendChild(phaseEl);
+    };
+
+    for (const unit of treeUnits) {
+      validIds.add(unit.key);
+      let unitEl = ts.bodyEls.get(unit.key);
+      let trunkEl;
+      let gutterEl;
+      let branchesEl;
+
+      if (!unitEl) {
+        unitEl = document.createElement('div');
+        unitEl.className = 'agyloom-tree-unit';
+        unitEl.setAttribute('data-agyloom-owned', '1');
+
+        trunkEl = document.createElement('div');
+        trunkEl.className = 'agyloom-tree-trunk';
+
+        gutterEl = document.createElement('div');
+        gutterEl.className = 'agyloom-tree-bridge';
+        gutterEl.setAttribute('aria-hidden', 'true');
+
+        branchesEl = document.createElement('div');
+        branchesEl.className = 'agyloom-tree-branches';
+        branchesEl.innerHTML = `<svg class="agyloom-branch-fork-svg" viewBox="0 0 28 28" aria-hidden="true"><circle cx="2.5" cy="18" r="2.2" fill="currentColor"/><path d="M2.5 18 C 12 18, 13 8, 28 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+
+        unitEl.appendChild(trunkEl);
+        unitEl.appendChild(gutterEl);
+        unitEl.appendChild(branchesEl);
+        ts.bodyEls.set(unit.key, unitEl);
+        bodyEl.appendChild(unitEl);
+      } else {
+        trunkEl = unitEl.querySelector(':scope > .agyloom-tree-trunk');
+        gutterEl = unitEl.querySelector(':scope > .agyloom-tree-bridge');
+        branchesEl = unitEl.querySelector(':scope > .agyloom-tree-branches');
+      }
+
+      const hasBranches = unit.followups.length > 0;
+      const trunkHasTools = unit.lead.children.length > 0;
+      unitEl.setAttribute('data-has-branches', hasBranches ? '1' : '0');
+      unitEl.setAttribute('data-trunk-has-tools', trunkHasTools ? '1' : '0');
+
+      reconcilePhaseNode(unit.lead, trunkEl, false);
+
+      if (hasBranches) {
+        if (gutterEl) gutterEl.style.display = '';
+        if (branchesEl) {
+          branchesEl.style.display = '';
+          for (const fPhase of unit.followups) {
+            reconcilePhaseNode(fPhase, branchesEl, true);
+          }
+        }
+      } else {
+        if (gutterEl) gutterEl.style.display = 'none';
+        if (branchesEl) branchesEl.style.display = 'none';
+      }
+
+      if (unitEl.parentElement !== bodyEl) bodyEl.appendChild(unitEl);
     }
 
     for (const [id, el] of ts.bodyEls.entries()) {
@@ -2540,7 +2615,7 @@
 
     return {
       injected: true,
-      version: '0.2.10-a',
+      version: '0.2.15-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3354,7 +3429,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.10-a',
+    version: '0.2.15-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

@@ -43,7 +43,7 @@ function readPluginVersion() {
       }
     }
   } catch (_) {}
-  return '0.2.10-a';
+  return '0.2.15-a';
 }
 
 function parseSemver(ver) {

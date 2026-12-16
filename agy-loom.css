@@ -358,7 +358,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   28% { transform: translateY(-4.5px) scale(1.12); opacity: 1; }
 }
 
-@keyframes agyloom-dot-orbit-spin {
+@keyframes agyloom-dot-rotor-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
@@ -367,14 +367,18 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   width: 100%;
   height: 100%;
   overflow: visible;
-  transform-box: view-box;
-  transform-origin: center;
 }
 
-.agyloom-task-banner[data-running="1"] .agyloom-dots-orbit,
-.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-think-icon .agyloom-dots-orbit,
-.agyloom-tool-item[data-running="1"] .agyloom-tool-icon .agyloom-dots-orbit {
-  animation: agyloom-dot-orbit-spin 2.8s linear infinite;
+.agyloom-dot-rotor {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+}
+
+.agyloom-task-banner[data-running="1"] .agyloom-dot-rotor,
+.agyloom-phase-node[data-streaming="1"] > .agyloom-think-head .agyloom-think-icon .agyloom-dot-rotor,
+.agyloom-tool-item[data-running="1"] .agyloom-tool-icon .agyloom-dot-rotor,
+.agyloom-branch-group[data-running="1"] > .agyloom-phase-silent-head .agyloom-dot-rotor {
+  animation: agyloom-dot-rotor-spin 2.2s linear infinite;
 }
 
 .agyloom-dot {
@@ -427,7 +431,7 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 
 @media (prefers-reduced-motion: reduce) {
   .agyloom-dot,
-  .agyloom-dots-orbit,
+  .agyloom-dot-rotor,
   .agyloom-dots-matrix .agyloom-dot,
   .agyloom-dots-chase .agyloom-dot,
   .agyloom-dots-orbit .agyloom-dot,
@@ -845,9 +849,11 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   box-sizing: border-box;
+  container-type: inline-size;
+  container-name: agyloom-chain-body;
   margin: 3px 0 3px 12px;
   padding: 3px 0 4px 16px;
 }
@@ -887,6 +893,24 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   display: none;
 }
 
+.agyloom-chain-root[data-tools-only="1"] .agyloom-tree-unit[data-trunk-has-tools="0"][data-has-branches="0"] {
+  display: none;
+}
+
+.agyloom-chain-root[data-tools-only="1"] .agyloom-tree-unit[data-trunk-has-tools="0"][data-has-branches="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.agyloom-chain-root[data-tools-only="1"] .agyloom-tree-unit[data-trunk-has-tools="0"][data-has-branches="1"] > .agyloom-tree-trunk,
+.agyloom-chain-root[data-tools-only="1"] .agyloom-tree-unit[data-trunk-has-tools="0"][data-has-branches="1"] > .agyloom-tree-bridge,
+.agyloom-chain-root[data-tools-only="1"] .agyloom-tree-unit[data-trunk-has-tools="0"][data-has-branches="1"] .agyloom-branch-fork-svg {
+  display: none;
+}
+
+.agyloom-chain-root[data-tools-only="1"] .agyloom-tree-branches {
+  margin-top: 0;
+}
+
 .agyloom-chain-root[data-tools-only="1"] .agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children,
 .agyloom-chain-root[data-tools-only="1"] .agyloom-phase-children {
   width: 100%;
@@ -894,8 +918,88 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   padding-left: 0;
 }
 
-.agyloom-chain-root[data-tools-only="1"] .agyloom-phase-children::before {
+.agyloom-chain-root[data-tools-only="1"] .agyloom-phase-children::before,
+.agyloom-chain-root[data-tools-only="1"] .agyloom-phase-children > .agyloom-tool-item::before {
   display: none;
+}
+
+/* Schema B Tree Units: Left Trunk (Thought + Direct Tools) -> Middle Curved Fork -> Right Branches (Follow-up) */
+.agyloom-tree-unit {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.agyloom-tree-trunk,
+.agyloom-tree-branches {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agyloom-tree-bridge {
+  display: none;
+}
+
+.agyloom-branch-fork-svg {
+  display: none;
+}
+
+.agyloom-branch-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  container-type: inline-size;
+}
+
+@container agyloom-chain-body (min-width: 440px) {
+  .agyloom-tree-unit[data-has-branches="1"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) 26px minmax(0, 0.92fr);
+    align-items: stretch;
+  }
+
+  .agyloom-tree-unit[data-has-branches="1"] > .agyloom-tree-trunk {
+    grid-column: 1;
+    align-self: start;
+  }
+
+  .agyloom-tree-unit[data-has-branches="1"] > .agyloom-tree-bridge {
+    display: block;
+    grid-column: 2;
+  }
+
+  .agyloom-tree-unit[data-has-branches="1"] > .agyloom-tree-branches {
+    grid-column: 3;
+    align-self: end;
+    margin-top: 26px;
+    padding-left: 2px;
+  }
+
+  .agyloom-tree-unit[data-has-branches="1"] .agyloom-branch-fork-svg {
+    display: block;
+    position: absolute;
+    left: -26px;
+    top: 6px;
+    width: 26px;
+    height: 28px;
+    color: color-mix(in srgb, var(--agyloom-skill-muted) 48%, var(--agyloom-line));
+    pointer-events: none;
+  }
+
+  .agyloom-tree-unit[data-has-branches="1"]:has(.agyloom-tree-branches [data-running="1"]) .agyloom-branch-fork-svg {
+    color: var(--agyloom-cat-thinking-fg);
+  }
 }
 
 .agyloom-phase-node {
@@ -945,42 +1049,80 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
   margin: 1px 0 2px 10px;
-  padding: 1px 0 1px 12px;
+  padding: 1px 0 1px 16px;
 }
 
 .agyloom-phase-children::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 4px;
-  bottom: 4px;
+  top: 0;
+  bottom: 12px;
   width: 1.5px;
   border-radius: 999px;
   background: linear-gradient(
     to bottom,
-    transparent 0%,
-    color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle)) 10px,
-    color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle)) calc(100% - 10px),
-    transparent 100%
+    color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle)) 0%,
+    color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle)) 100%
   );
   transition: background 0.2s ease, opacity 0.2s ease;
   pointer-events: none;
 }
 
-/* Tools dispatched after a thinking step get a deeper indented pure vertical gradient rail */
-.agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children {
-  width: calc(100% - 24px);
-  margin: 2px 0 3px 24px;
-  padding: 1px 0 1px 13px;
+/* Curved branch elbow connecting stem -> each tool leaf (both trunk tools and right branch leaves) */
+.agyloom-phase-children > .agyloom-tool-item {
+  position: relative;
+  min-width: 0;
 }
 
-.agyloom-phase-node[data-has-think="0"] > .agyloom-phase-children {
-  width: calc(100% - 10px);
+.agyloom-phase-children > .agyloom-tool-item::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 1px;
+  width: 14px;
+  height: 12px;
+  border-left: 1.5px solid color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle));
+  border-bottom: 1.5px solid color-mix(in srgb, var(--agyloom-line) 95%, var(--agyloom-subtle));
+  border-bottom-left-radius: 7px;
+  pointer-events: none;
+  transition: border-color 0.16s ease;
+}
+
+/* Tools dispatched after a thinking step get a deeper indented trunk-stem rail + tinted curved branches */
+.agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children {
+  width: calc(100% - 22px);
+  margin: 2px 0 3px 22px;
+  padding: 1px 0 1px 16px;
+}
+
+.agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children::before {
+  background: color-mix(in srgb, var(--agyloom-skill-muted) 42%, var(--agyloom-line));
+}
+
+.agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children > .agyloom-tool-item::before {
+  border-color: color-mix(in srgb, var(--agyloom-skill-muted) 42%, var(--agyloom-line));
+}
+
+.agyloom-phase-node[data-has-think="0"] > .agyloom-phase-children,
+.agyloom-branch-group > .agyloom-phase-children {
+  width: calc(100% - 8px);
+  margin-left: 8px;
+}
+
+/* Hover illumination along active branch stem + leaf elbow */
+.agyloom-phase-node:has(.agyloom-tool-row:hover) > .agyloom-phase-children::before,
+.agyloom-branch-group:has(.agyloom-tool-row:hover) > .agyloom-phase-children::before {
+  background: color-mix(in srgb, var(--agyloom-skill-muted) 72%, var(--agyloom-ink));
+}
+
+.agyloom-phase-children > .agyloom-tool-item:has(> .agyloom-tool-row:hover)::before {
+  border-color: color-mix(in srgb, var(--agyloom-skill-muted) 78%, var(--agyloom-ink));
 }
 
 @container (min-width: 480px) {
@@ -990,6 +1132,10 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
     column-gap: 8px;
     row-gap: 3px;
     align-items: start;
+  }
+
+  .agyloom-phase-children[data-multi="1"] > .agyloom-tool-item::before {
+    display: none;
   }
 
   .agyloom-phase-children[data-multi="1"] > .agyloom-tool-item {
@@ -1008,27 +1154,6 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   .agyloom-phase-children[data-multi="1"]:not([data-tool-count="2"]) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-}
-
-.agyloom-phase-node[data-has-think="1"] > .agyloom-phase-children::before {
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    color-mix(in srgb, var(--agyloom-skill-muted) 42%, var(--agyloom-line)) 10px,
-    color-mix(in srgb, var(--agyloom-skill-muted) 42%, var(--agyloom-line)) calc(100% - 10px),
-    transparent 100%
-  );
-}
-
-/* Modern CSS :has() hover illumination on the active branch rail */
-.agyloom-phase-node:has(.agyloom-tool-row:hover) > .agyloom-phase-children::before {
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    color-mix(in srgb, var(--agyloom-skill-muted) 78%, var(--agyloom-ink)) 10px,
-    color-mix(in srgb, var(--agyloom-mcp-muted) 70%, var(--agyloom-ink)) calc(100% - 10px),
-    transparent 100%
-  );
 }
 
 /* ==========================================================================

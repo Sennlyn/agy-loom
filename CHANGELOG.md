@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.15-a] - 2026-12-16
+
+### Fixed
+
+- Fixed running dot-array rotation bug across all tool/thinking categories (`thinking`, `terminal`, `write`, `skill`, `question`, `other` previously lacked spin animations or rotated outer `<svg>` instead of an inner `<g class="agyloom-dot-rotor">` anchored at `(12px, 12px)`). Rotation and pulse now activate cleanly during running/streaming states and pause when completed.
+
+### Changed
+
+- Replaced rectangular `3x3` and `2x3` dot arrays with 10 distinct non-rectangular geometric dot formations (`thinking`: 8-dot Fibonacci vortex spiral; `terminal`: 6-dot turbine ring; `read`: 8-dot orbit ring; `write`: 5-dot crescent arc; `mcp`: 7-dot hexagon honeycomb; `skill`: 9-dot diamond star cross; `web`: 6-dot concentric double-triangle; `agent`: 4-dot pinwheel triangle; `question`: 5-dot pentagon ring; `default`: 4-dot diamond ring).
+- Implemented **Plan B** two-column Trunk–Branches–Leaves tree layout (`.agyloom-tree-unit` -> `.agyloom-tree-trunk` + `.agyloom-tree-bridge` + `.agyloom-tree-branches`): main `Thought` reasoning and its directly dispatched tools stay on the left trunk with curved per-leaf branch elbows, while `Follow-up` rounds fork off into the lower-right branch column connected by a curved SVG branch stem.
+
 ## [0.2.10-a] - 2026-12-16
 
 ### Changed
