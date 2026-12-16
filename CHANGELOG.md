@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.24-a] - 2026-12-16
+
+### Changed
+
+- Restored assistant reply text to Antigravity's original native Markdown display, leaving each answer visually separate from the custom thinking chain and using it as the boundary between pre-reply and post-reply reasoning.
+- Split custom reasoning phases at the latest assistant reply boundary: the pre-reply chain remains before the native response area; reasoning/tool phases that happen after the response render in a separate `Thinking continued` chain below the untouched native response. The response text is no longer cloned into or restyled inside the thinking chain.
+
 ## [0.2.23-a] - 2026-12-16
 
 ### Fixed
