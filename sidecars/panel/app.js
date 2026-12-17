@@ -4,7 +4,7 @@
   const state = {
     tab: 'controls',
     busy: false,
-    version: '0.2.30-a',
+    version: '0.2.31-a',
     config: {
       enabled: true,
       smoothStream: true,
@@ -18,7 +18,7 @@
     update: {
       checking: false,
       updating: false,
-      currentVersion: '0.2.30-a',
+      currentVersion: '0.2.31-a',
       latestVersion: null,
       latestTag: null,
       hasUpdate: false,
@@ -147,7 +147,7 @@
     const cfg = state.config;
     const live = state.live || {};
     const upd = state.update;
-    const curVer = upd.currentVersion || state.version || '0.2.30-a';
+    const curVer = upd.currentVersion || state.version || '0.2.31-a';
     const turns = live.chains ?? 0;
     const tools = live.totalTools ?? 0;
     const tag = getUpdateStatusTag(upd);
@@ -256,7 +256,7 @@
     const mcps = Array.isArray(live.mcps) ? live.mcps : [];
     const turns = live.chains ?? live.responses ?? 0;
     const tools = live.totalTools ?? 0;
-    const curVer = state.update?.currentVersion || state.version || '0.2.30-a';
+    const curVer = state.update?.currentVersion || state.version || '0.2.31-a';
 
     return `
       <div class="loom-stats-strip">
@@ -354,10 +354,15 @@
     `;
   }
 
-  function render() {
+  let lastRenderedSig = '';
+
+  function render(force = false) {
+    const renderSig = JSON.stringify([state.tab, state.busy, state.version, state.config, state.cdpConnected, state.live, state.update]);
+    if (!force && renderSig === lastRenderedSig) return;
+    lastRenderedSig = renderSig;
     const rawTitle = state.live?.title ? state.live.title.replace(/\s*-\s*Antigravity$/, '') : 'Antigravity';
     const enabled = state.config.enabled;
-    const curVer = state.update?.currentVersion || state.version || '0.2.30-a';
+    const curVer = state.update?.currentVersion || state.version || '0.2.31-a';
     const hasUpdate = Boolean(state.update?.hasUpdate);
 
     root.innerHTML = `
@@ -436,7 +441,12 @@
     }
   });
 
-  render();
+  render(true);
   refresh();
-  setInterval(refresh, 2500);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refresh();
+  });
+  setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 5000);
 })();

@@ -23,11 +23,32 @@
   ]);
 
   const MAX_VISIBLE_ICONS = 7;
+  const MAX_GLOBAL_MAP_ENTRIES = 180;
   const turnTimingStore = window.__agyLoomTurnTimingStore || (window.__agyLoomTurnTimingStore = new Map());
   const respTimingStore = new WeakMap();
+  const parsedStepCache = new WeakMap();
   const textDecoder = new TextDecoder('utf-8', { fatal: false });
   const STORAGE_KEY_CONFIG = 'agyLoom:config';
   const STORAGE_KEY_ENABLED = 'agyLoom:enabled';
+  let configVersion = 1;
+
+  function pruneMapBounded(map, maxSize = MAX_GLOBAL_MAP_ENTRIES) {
+    if (!map || map.size <= maxSize) return;
+    const excess = map.size - maxSize;
+    let removed = 0;
+    for (const k of map.keys()) {
+      map.delete(k);
+      if (++removed >= excess) break;
+    }
+  }
+
+  function setAttrIfChanged(el, name, val) {
+    if (el.getAttribute(name) !== val) el.setAttribute(name, val);
+  }
+
+  function removeAttrIfPresent(el, name) {
+    if (el.hasAttribute(name)) el.removeAttribute(name);
+  }
 
   const DEFAULT_CONFIG = {
     enabled: true,
@@ -238,7 +259,19 @@
     return { bg, lum };
   }
 
-  function syncTheme() {
+  let lastThemeName = '';
+  let lastThemeSurface = '';
+  let themeDirty = true;
+  let lastThemeCheckTs = 0;
+
+  function syncTheme(force = false) {
+    const now = performance.now();
+    if (!force && !themeDirty && lastThemeName && (now - lastThemeCheckTs < 10000)) {
+      return;
+    }
+    themeDirty = false;
+    lastThemeCheckTs = now;
+
     const root = document.documentElement;
     const body = document.body;
     try {
@@ -257,8 +290,15 @@
       for (const el of candidates) {
         const info = parseOpaqueBgLuminance(el);
         if (info) {
-          root.dataset.agyloomTheme = info.lum < 128 ? 'dark' : 'light';
-          root.style.setProperty('--agyloom-surface', info.bg);
+          const nextTheme = info.lum < 128 ? 'dark' : 'light';
+          if (lastThemeName !== nextTheme) {
+            lastThemeName = nextTheme;
+            root.dataset.agyloomTheme = nextTheme;
+          }
+          if (lastThemeSurface !== info.bg) {
+            lastThemeSurface = info.bg;
+            root.style.setProperty('--agyloom-surface', info.bg);
+          }
           return;
         }
       }
@@ -277,8 +317,15 @@
     const isDark = isLightClass
       ? false
       : (isDarkClass || window.matchMedia('(prefers-color-scheme: dark)').matches);
-    root.dataset.agyloomTheme = isDark ? 'dark' : 'light';
-    root.style.removeProperty('--agyloom-surface');
+    const nextTheme = isDark ? 'dark' : 'light';
+    if (lastThemeName !== nextTheme) {
+      lastThemeName = nextTheme;
+      root.dataset.agyloomTheme = nextTheme;
+    }
+    if (lastThemeSurface !== '') {
+      lastThemeSurface = '';
+      root.style.removeProperty('--agyloom-surface');
+    }
   }
 
   function formatMcpDisplay(serverName, toolName) {
@@ -565,23 +612,53 @@
     const sri = st?.step?.value?.result?.stepRenderInfo;
     if (sri?.hidden === true || NOISE_TOOLS.has(rawName)) return null;
 
-    const lower = (rawName || '').toLowerCase();
     const status = st?.status; // 1 = pending/running, 2 = running, 3 = done
     const isRunning = status === 1 || status === 2;
     const payloadBytes = st?.step?.value?.result?.payload?.value;
+    const canCacheStep = Boolean(st && typeof st === 'object' && !isRunning && status !== undefined);
+    if (canCacheStep) {
+      const cached = parsedStepCache.get(st);
+      if (cached && cached.status === status && cached.rawName === rawName && cached.fallbackId === fallbackId) {
+        return cached.item;
+      }
+    }
+
+    const cacheReturn = (item) => {
+      if (canCacheStep && item) {
+        parsedStepCache.set(st, { status, rawName, fallbackId, item });
+      }
+      return item;
+    };
+
+    const lower = (rawName || '').toLowerCase();
 
     const startMs = tsToMs(st?.metadata?.startedAt) || tsToMs(st?.metadata?.createdAt);
     const endMs = tsToMs(st?.metadata?.completedAt);
     const latency = (!isRunning && startMs && endMs && endMs >= startMs) ? formatElapsedMs(endMs - startMs) : '';
 
-    // 1. MCP tool calls
+    // 1. MCP tool calls (lazy card content so closed cards never decode protobuf / prettyJson)
     if (lower === 'call_mcp_tool' || lower === 'read_resource' || lower === 'list_resources' || rawName.includes('__') || lower.startsWith('mcp_')) {
       const server = argsObj?.ServerName || argsObj?.serverName || '';
       const tool = argsObj?.ToolName || argsObj?.toolName || (lower !== 'call_mcp_tool' ? rawName : '');
       const fmt = formatMcpDisplay(server, tool);
-      const output = extractMcpOutputFromPayload(payloadBytes);
-      const prettyArgs = (argsObj?.Arguments && argsObj.Arguments !== '{}') ? prettyJson(argsObj.Arguments) : '';
-      return {
+      const rawArgs = argsObj?.Arguments;
+      const hasArgs = Boolean(rawArgs && rawArgs !== '{}');
+      const hasPayload = Boolean(payloadBytes instanceof Uint8Array && payloadBytes.length > 0);
+      const argsLen = typeof rawArgs === 'string' ? rawArgs.length : (hasArgs ? 1 : 0);
+      const payloadLen = hasPayload ? payloadBytes.length : 0;
+      let resolvedCard = null;
+      const getCardContent = () => {
+        if (!resolvedCard) {
+          const prettyArgs = hasArgs ? prettyJson(rawArgs) : '';
+          const output = hasPayload ? extractMcpOutputFromPayload(payloadBytes) : '';
+          resolvedCard = {
+            cardInput: prettyArgs ? `Arguments:\n${prettyArgs}` : '',
+            cardOutput: output ? `Response:\n${output}` : ''
+          };
+        }
+        return resolvedCard;
+      };
+      return cacheReturn({
         type: 'tool',
         id: fallbackId,
         cat: 'mcp',
@@ -593,11 +670,14 @@
         title: fmt.fullLabel,
         latency,
         isRunning,
+        hasCard: hasArgs || hasPayload,
+        cardSigLen: `${argsLen}:${payloadLen}`,
         cardMetaLeft: server ? `Server: ${server}` : 'MCP Call',
         cardMetaRight: latency || (isRunning ? 'running' : 'ok'),
-        cardInput: prettyArgs ? `Arguments:\n${prettyArgs}` : '',
-        cardOutput: output ? `Response:\n${output}` : ''
-      };
+        cardInput: '',
+        cardOutput: '',
+        getCardContent
+      });
     }
 
     const parts = Array.isArray(sri?.titleParts) ? sri.titleParts : [];
@@ -642,7 +722,7 @@
       const skillName = detectSkillFromUriOrPayload(fileUri || argPath, payloadBytes);
       if (skillName) {
         const fullPath = decodeFilePath(fileUri || argPath);
-        return {
+        return cacheReturn({
           type: 'tool',
           id: fallbackId,
           cat: 'skill',
@@ -657,7 +737,7 @@
           isRunning,
           cardMetaLeft: fullPath || `Skill: ${skillName}`,
           cardMetaRight: [fileMetaText, latency].filter(Boolean).join(' · ')
-        };
+        });
       }
     }
 
@@ -753,7 +833,7 @@
         cardInput = firstQ;
       }
 
-      return {
+      return cacheReturn({
         type: 'tool',
         id: fallbackId,
         cat: 'question',
@@ -767,7 +847,7 @@
         cardMetaRight: latency || (isRunning ? 'Waiting for input' : 'Answered'),
         cardInput,
         cardOutput
-      };
+      });
     }
 
     // 3. Built-in tools
@@ -827,7 +907,7 @@
 
     const pillRight = cardPill || (latency ? { text: latency } : (fileMetaText ? { text: fileMetaText } : null));
 
-    return {
+    return cacheReturn({
       type: 'tool',
       id: fallbackId,
       cat,
@@ -842,7 +922,7 @@
       cardMetaRight: [cardMetaRight, cardPill?.text].filter(Boolean).join(' · '),
       cardInput,
       cardOutput
-    };
+    });
   }
 
   function parseStepsToModel(steps, anchorBtn, isTurnRunning, respEl, anchors = []) {
@@ -898,6 +978,7 @@
         const phaseId = v.messageId || st.metadata?.modelApiContentId || `phase_${i}`;
         if (thinkText && !phaseStartTimes.has(phaseId)) {
           phaseStartTimes.set(phaseId, thinkStartMs || Date.now());
+          pruneMapBounded(phaseStartTimes);
         }
         const phase = {
           id: phaseId,
@@ -1030,8 +1111,12 @@
         endMs: isTurnRunning ? 0 : (maxStepEndMs >= minStepStartMs ? maxStepEndMs : 0),
         wasRunning: Boolean(isTurnRunning)
       };
-      if (executionId) turnTimingStore.set(executionId, timingRec);
-      else if (respEl) respTimingStore.set(respEl, timingRec);
+      if (executionId) {
+        turnTimingStore.set(executionId, timingRec);
+        pruneMapBounded(turnTimingStore);
+      } else if (respEl) {
+        respTimingStore.set(respEl, timingRec);
+      }
     } else if (timingRec) {
       if (minStepStartMs > 0 && minStepStartMs < timingRec.startMs) {
         timingRec.startMs = minStepStartMs;
@@ -1316,10 +1401,65 @@
     }
   }
 
-  // Rich markdown renderer for thinking prose (headings, bullet/numbered lists, bold, inline code)
-  function renderThinkingProse(proseEl, text) {
-    proseEl.textContent = '';
-    const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  const proseRenderStates = new WeakMap();
+  const pendingProseScrollChecks = new Set();
+  let proseScrollRafId = null;
+
+  function flushProseScrollChecks() {
+    proseScrollRafId = null;
+    if (pendingProseScrollChecks.size === 0) return;
+    const streamingNow = isActivelyStreaming();
+    const list = Array.from(pendingProseScrollChecks);
+    pendingProseScrollChecks.clear();
+
+    // Pass 1: READ ONLY
+    const measurements = [];
+    for (const proseEl of list) {
+      if (!proseEl || !proseEl.isConnected) continue;
+      if (proseEl.getAttribute('data-scrollable') !== '1') continue;
+      const sh = proseEl.scrollHeight;
+      const ch = proseEl.clientHeight;
+      const st = proseEl.scrollTop;
+      measurements.push({ proseEl, sh, ch, st });
+    }
+
+    // Pass 2: WRITE ONLY
+    for (const { proseEl, sh, ch, st } of measurements) {
+      const wrap = proseEl.parentElement?.classList?.contains('agyloom-think-prose-wrap')
+        ? proseEl.parentElement
+        : null;
+      let nextScrollTop = st;
+      if (proseEl.dataset.userScrolled !== '1' && streamingNow) {
+        const targetTop = Math.max(0, sh - ch);
+        if (Math.abs(targetTop - st) > 1) {
+          proseEl.dataset.programmaticScroll = '1';
+          proseEl.scrollTop = targetTop;
+          proseEl.dataset.programmaticScroll = '0';
+          nextScrollTop = targetTop;
+        }
+      }
+      if (wrap) {
+        const atBottom = (sh - ch - nextScrollTop) < 12;
+        const val = atBottom ? '1' : '0';
+        if (wrap.getAttribute('data-at-bottom') !== val) {
+          wrap.setAttribute('data-at-bottom', val);
+        }
+      }
+    }
+  }
+
+  function scheduleProseScrollCheck(proseEl) {
+    if (!proseEl) return;
+    pendingProseScrollChecks.add(proseEl);
+    if (!proseScrollRafId) {
+      proseScrollRafId = requestAnimationFrame(flushProseScrollChecks);
+    }
+  }
+
+  function buildThinkingFragment(textSlice) {
+    const frag = document.createDocumentFragment();
+    if (!textSlice) return frag;
+    const lines = textSlice.split('\n');
     let listEl = null;
     let listTag = '';
     let paraLines = [];
@@ -1333,25 +1473,25 @@
         const h = document.createElement('div');
         h.className = 'agyloom-think-heading';
         h.textContent = joined.replace(/^\*\*|\*\*$/g, '').replace(/^#{1,4}\s+/, '');
-        proseEl.appendChild(h);
+        frag.appendChild(h);
       } else {
         const p = document.createElement('p');
         p.className = 'agyloom-think-p';
         setFormattedInlineText(p, joined);
-        proseEl.appendChild(p);
+        frag.appendChild(p);
       }
     };
 
     const flushList = () => {
       if (listEl) {
-        proseEl.appendChild(listEl);
+        frag.appendChild(listEl);
         listEl = null;
         listTag = '';
       }
     };
 
-    for (const rawLine of lines) {
-      const trimmed = rawLine.trim();
+    for (let i = 0; i < lines.length; i++) {
+      const trimmed = lines[i].trim();
       if (!trimmed) {
         flushPara();
         flushList();
@@ -1359,7 +1499,7 @@
       }
 
       const ulMatch = trimmed.match(/^[-*]\s+(.+)$/);
-      const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+      const olMatch = ulMatch ? null : trimmed.match(/^\d+[.)]\s+(.+)$/);
 
       if (ulMatch || olMatch) {
         flushPara();
@@ -1383,7 +1523,7 @@
         const h = document.createElement('div');
         h.className = 'agyloom-think-heading';
         h.textContent = trimmed.replace(/^\*\*|\*\*$/g, '').replace(/^#{1,4}\s+/, '');
-        proseEl.appendChild(h);
+        frag.appendChild(h);
       } else {
         paraLines.push(trimmed);
       }
@@ -1391,73 +1531,181 @@
 
     flushPara();
     flushList();
+    return frag;
+  }
 
-    const isLong = String(text || '').length > 500;
+  // Incremental O(1) markdown renderer for thinking prose (commits completed blocks, only re-parses active tail)
+  function renderThinkingProse(proseEl, text) {
+    const raw = String(text || '');
+    const nextText = raw.includes('\r') ? raw.replace(/\r\n/g, '\n') : raw;
+    let st = proseRenderStates.get(proseEl);
+    if (st && st.fullText === nextText) return;
+
+    const canIncrement = Boolean(
+      st &&
+      st.stableLen > 0 &&
+      nextText.length >= st.stableLen &&
+      proseEl.childNodes.length >= st.stableChildCount &&
+      nextText.startsWith(st.fullText.slice(0, st.stableLen))
+    );
+
+    if (canIncrement) {
+      // Drop only the trailing in-progress DOM node(s) after the committed paragraph boundary
+      while (proseEl.childNodes.length > st.stableChildCount) {
+        proseEl.lastChild.remove();
+      }
+      const tailBreak = nextText.lastIndexOf('\n\n');
+      if (tailBreak >= st.stableLen) {
+        const newlyStable = nextText.slice(st.stableLen, tailBreak + 2);
+        const stableFrag = buildThinkingFragment(newlyStable);
+        proseEl.appendChild(stableFrag);
+        st.stableLen = tailBreak + 2;
+        st.stableChildCount = proseEl.childNodes.length;
+        const remTail = nextText.slice(st.stableLen);
+        if (remTail) proseEl.appendChild(buildThinkingFragment(remTail));
+      } else {
+        const remTail = nextText.slice(st.stableLen);
+        if (remTail) proseEl.appendChild(buildThinkingFragment(remTail));
+      }
+      st.fullText = nextText;
+    } else {
+      const lastBreak = nextText.lastIndexOf('\n\n');
+      if (lastBreak > 0) {
+        const stableFrag = buildThinkingFragment(nextText.slice(0, lastBreak + 2));
+        const stableCount = stableFrag.childNodes.length;
+        const tailFrag = buildThinkingFragment(nextText.slice(lastBreak + 2));
+        proseEl.replaceChildren(stableFrag, tailFrag);
+        st = { fullText: nextText, stableLen: lastBreak + 2, stableChildCount: stableCount };
+      } else {
+        proseEl.replaceChildren(buildThinkingFragment(nextText));
+        st = { fullText: nextText, stableLen: 0, stableChildCount: 0 };
+      }
+      proseRenderStates.set(proseEl, st);
+    }
+
+    const isLong = nextText.length > 500;
     const wrap = proseEl.parentElement?.classList?.contains('agyloom-think-prose-wrap')
       ? proseEl.parentElement
       : null;
 
     if (isLong) {
-      proseEl.setAttribute('data-scrollable', '1');
-      if (wrap) wrap.setAttribute('data-scrollable', '1');
-      if (proseEl.dataset.userScrolled !== '1' && isActivelyStreaming()) {
-        proseEl.dataset.programmaticScroll = '1';
-        proseEl.scrollTop = Math.max(0, proseEl.scrollHeight - proseEl.clientHeight);
-        proseEl.dataset.programmaticScroll = '0';
-      }
-      if (wrap) {
-        const atBottom = (proseEl.scrollHeight - proseEl.clientHeight - proseEl.scrollTop) < 12;
-        wrap.setAttribute('data-at-bottom', atBottom ? '1' : '0');
-      }
+      setAttrIfChanged(proseEl, 'data-scrollable', '1');
+      if (wrap) setAttrIfChanged(wrap, 'data-scrollable', '1');
+      scheduleProseScrollCheck(proseEl);
     } else {
-      proseEl.removeAttribute('data-scrollable');
+      removeAttrIfPresent(proseEl, 'data-scrollable');
       if (wrap) {
-        wrap.removeAttribute('data-scrollable');
-        wrap.removeAttribute('data-at-bottom');
+        removeAttrIfPresent(wrap, 'data-scrollable');
+        removeAttrIfPresent(wrap, 'data-at-bottom');
       }
     }
   }
 
+  const observedChainBodies = new Set();
+  const sharedBodyResizeObserver = typeof ResizeObserver === 'function'
+    ? new ResizeObserver((entries) => {
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          const target = entry.target;
+          if (!target || !target.isConnected) continue;
+          const width = entry.contentRect ? entry.contentRect.width : target.clientWidth;
+          const prevW = target.__agyloomLastInlineW;
+          if (prevW !== undefined && Math.abs(width - prevW) < 2) continue;
+          target.__agyloomLastInlineW = width;
+          scheduleTreeBalance(target);
+        }
+      })
+    : null;
+
+  function observeChainBodyResize(bodyEl) {
+    if (!sharedBodyResizeObserver || !bodyEl || observedChainBodies.has(bodyEl)) return;
+    observedChainBodies.add(bodyEl);
+    sharedBodyResizeObserver.observe(bodyEl);
+  }
+
+  function unobserveChainBodyResize(bodyEl) {
+    if (!sharedBodyResizeObserver || !bodyEl || !observedChainBodies.has(bodyEl)) return;
+    observedChainBodies.delete(bodyEl);
+    try { sharedBodyResizeObserver.unobserve(bodyEl); } catch (_) {}
+  }
+
+  // FastDOM two-phase Read-Then-Write tree balance (zero forced synchronous layout thrashing!)
   function balanceTreeUnits(bodyEl) {
     if (!bodyEl || !bodyEl.isConnected) return;
-    const units = bodyEl.querySelectorAll(':scope > .agyloom-tree-unit');
-    for (const unit of units) {
-      const proseEl = unit.querySelector('.agyloom-think-prose');
-      const proseWrap = proseEl?.parentElement;
+    const cRoot = bodyEl.parentElement;
+    if (cRoot && (cRoot.getAttribute('data-expanded') === 'false' || cRoot.getAttribute('data-tools-only') === '1')) {
+      return;
+    }
+
+    // Pass 1: READ ONLY
+    const bodyWidth = bodyEl.clientWidth;
+    if (bodyWidth <= 0) return;
+    bodyEl.__agyloomLastInlineW = bodyWidth;
+    const gridActive = bodyWidth >= 440;
+
+    const units = bodyEl.children;
+    const plans = [];
+    for (let i = 0; i < units.length; i++) {
+      const unit = units[i];
+      if (!unit.classList?.contains('agyloom-tree-unit')) continue;
+      const trunkEl = unit.firstElementChild;
+      const branchesEl = trunkEl?.nextElementSibling;
+      const proseEl = trunkEl?.querySelector('.agyloom-think-prose');
       if (!proseEl) continue;
 
+      const proseWrap = proseEl.parentElement;
+      const isScrollable = proseEl.getAttribute('data-scrollable') === '1';
       const hasBranches = unit.getAttribute('data-has-branches') === '1';
-      const branchesEl = unit.querySelector(':scope > .agyloom-tree-branches');
-      const trunkEl = unit.querySelector(':scope > .agyloom-tree-trunk');
-      const isTwoCol = hasBranches && branchesEl && trunkEl &&
-        getComputedStyle(unit).display === 'grid';
+      const isTwoCol = Boolean(gridActive && hasBranches && branchesEl && trunkEl);
 
-      if (!isTwoCol) {
-        proseEl.style.removeProperty('--agyloom-think-max-h');
-        if (proseWrap && proseEl.getAttribute('data-scrollable') === '1') {
-          const overflows = (proseEl.scrollHeight - proseEl.clientHeight) > 4;
-          const atBottom = !overflows || ((proseEl.scrollHeight - proseEl.clientHeight - proseEl.scrollTop) < 12);
-          proseWrap.setAttribute('data-at-bottom', atBottom ? '1' : '0');
+      let nextMaxH = '';
+      if (isTwoCol && isScrollable) {
+        const branchH = branchesEl.offsetHeight;
+        const barH = trunkEl.querySelector('.agyloom-think-bar')?.offsetHeight || 26;
+        const toolsEl = trunkEl.querySelector('.agyloom-phase-children');
+        const toolsH = (toolsEl && toolsEl.style.display !== 'none') ? toolsEl.offsetHeight : 0;
+        const targetProseH = Math.floor(branchH - barH - toolsH - 18);
+        if (targetProseH > 136) {
+          nextMaxH = `${targetProseH}px`;
         }
-        continue;
       }
+      plans.push({ proseEl, proseWrap, isScrollable, nextMaxH });
+    }
 
-      const branchH = branchesEl.offsetHeight;
-      const barH = trunkEl.querySelector('.agyloom-think-bar')?.offsetHeight || 26;
-      const toolsH = trunkEl.querySelector('.agyloom-phase-children')?.offsetHeight || 0;
-      const targetProseH = Math.floor(branchH - barH - toolsH - 18);
-
-      if (targetProseH > 136 && proseEl.getAttribute('data-scrollable') === '1') {
-        proseEl.style.setProperty('--agyloom-think-max-h', `${targetProseH}px`);
-      } else {
-        proseEl.style.removeProperty('--agyloom-think-max-h');
+    // Pass 2: WRITE ONLY (--agyloom-think-max-h)
+    let anyMaxHChanged = false;
+    for (let i = 0; i < plans.length; i++) {
+      const p = plans[i];
+      const prevMaxH = p.proseEl.__agyloomLastMaxH || '';
+      if (prevMaxH !== p.nextMaxH) {
+        p.proseEl.__agyloomLastMaxH = p.nextMaxH;
+        anyMaxHChanged = true;
+        if (p.nextMaxH) {
+          p.proseEl.style.setProperty('--agyloom-think-max-h', p.nextMaxH);
+        } else {
+          p.proseEl.style.removeProperty('--agyloom-think-max-h');
+        }
       }
+    }
 
-      if (proseWrap && proseEl.getAttribute('data-scrollable') === '1') {
-        const overflows = (proseEl.scrollHeight - proseEl.clientHeight) > 4;
-        const atBottom = !overflows || ((proseEl.scrollHeight - proseEl.clientHeight - proseEl.scrollTop) < 12);
-        proseWrap.setAttribute('data-at-bottom', atBottom ? '1' : '0');
-      }
+    // Pass 3: READ ONLY (scroll overflow / at-bottom only for scrollable units)
+    const bottomWrites = [];
+    for (let i = 0; i < plans.length; i++) {
+      const p = plans[i];
+      if (!p.proseWrap || !p.isScrollable) continue;
+      if (!anyMaxHChanged && p.proseWrap.hasAttribute('data-at-bottom')) continue;
+      const sh = p.proseEl.scrollHeight;
+      const ch = p.proseEl.clientHeight;
+      const st = p.proseEl.scrollTop;
+      const overflows = (sh - ch) > 4;
+      const atBottom = !overflows || ((sh - ch - st) < 12);
+      bottomWrites.push({ proseWrap: p.proseWrap, val: atBottom ? '1' : '0' });
+    }
+
+    // Pass 4: WRITE ONLY (data-at-bottom)
+    for (let i = 0; i < bottomWrites.length; i++) {
+      const { proseWrap, val } = bottomWrites[i];
+      setAttrIfChanged(proseWrap, 'data-at-bottom', val);
     }
   }
 
@@ -1593,9 +1841,13 @@
 
   function extractLatestThinkTopic(text) {
     if (!text) return '';
-    const lines = String(text).split(/\r?\n/);
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const t = lines[i].trim();
+    const str = String(text);
+    const tail = str.length > 4096 ? str.slice(-4096) : str;
+    let end = tail.length;
+    while (end > 0) {
+      const nl = tail.lastIndexOf('\n', end - 1);
+      const t = tail.slice(nl + 1, end).trim();
+      end = nl;
       if (!t) continue;
       let m = t.match(/^\*\*([^*\n]{2,40})\*\*$/);
       if (!m) m = t.match(/^#{1,4}\s+(.{2,40})$/);
@@ -1620,6 +1872,7 @@
         collapsedThinks: new Set()
       };
       persistentTurnStore.set(executionId, persistent);
+      pruneMapBounded(persistentTurnStore);
     }
 
     let ts = turnStates.get(respEl);
@@ -1976,6 +2229,61 @@
     }
   }
 
+  function buildToolCardElement(item) {
+    const resolved = typeof item.getCardContent === 'function' ? item.getCardContent() : item;
+    const cardInput = resolved.cardInput || '';
+    const cardOutput = resolved.cardOutput || '';
+    if (!cardInput && !cardOutput) return null;
+
+    const card = document.createElement('div');
+    card.className = 'agyloom-tool-card';
+
+    if (item.cardMetaLeft || item.cardMetaRight) {
+      const metaBar = document.createElement('div');
+      metaBar.className = 'agyloom-card-meta-bar';
+      const leftSpan = document.createElement('span');
+      leftSpan.textContent = item.cardMetaLeft || '';
+      const rightSpan = document.createElement('span');
+      rightSpan.textContent = item.cardMetaRight || '';
+      metaBar.appendChild(leftSpan);
+      metaBar.appendChild(rightSpan);
+      card.appendChild(metaBar);
+    }
+
+    const cardBody = document.createElement('div');
+    cardBody.className = 'agyloom-card-body';
+    if (cardInput) {
+      const preIn = document.createElement('pre');
+      preIn.className = 'agyloom-card-section';
+      preIn.textContent = cardInput;
+      cardBody.appendChild(preIn);
+    }
+    if (cardOutput) {
+      const preOut = document.createElement('pre');
+      preOut.className = 'agyloom-card-section';
+      preOut.textContent = cardOutput;
+      cardBody.appendChild(preOut);
+    }
+    card.appendChild(cardBody);
+    return card;
+  }
+
+  function syncLazyToolCard(itemEl, item, isOpen) {
+    const existingCard = itemEl.querySelector(':scope > .agyloom-tool-card');
+    if (!isOpen) {
+      if (existingCard) existingCard.remove();
+      return;
+    }
+    const cardSig = `${item.cardMetaLeft || ''}|${item.cardMetaRight || ''}|${item.cardSigLen || (item.cardInput?.length || 0) + ':' + (item.cardOutput?.length || 0)}`;
+    if (existingCard && existingCard.dataset.agyloomCardSig === cardSig) return;
+    const nextCard = buildToolCardElement(item);
+    if (existingCard) existingCard.remove();
+    if (nextCard) {
+      nextCard.dataset.agyloomCardSig = cardSig;
+      itemEl.appendChild(nextCard);
+    }
+  }
+
   function renderToolItemNode(item, ts, shouldAnimateNew, parentEl) {
     let isNewToolEl = false;
     let itemEl = ts.bodyEls.get(item.id);
@@ -2002,26 +2310,29 @@
       }
     }
 
-    const hasCard = Boolean(item.cardInput || item.cardOutput);
+    itemEl.__agyloomItem = item;
+    const hasCard = Boolean(item.hasCard || item.cardInput || item.cardOutput);
+    const cardLenSig = hasCard ? (item.cardSigLen || `${item.cardInput?.length || 0}:${item.cardOutput?.length || 0}`) : '';
     const pillSig = item.pillRight ? `${item.pillRight.text}:${item.pillRight.tone || ''}` : '';
-    const sig = `${item.cat}|${item.special || ''}|${item.verb}|${item.target}|${item.isRunning ? 1 : 0}|${item.diffStats ? `${item.diffStats.add}/${item.diffStats.del}` : ''}|${pillSig}|${hasCard ? item.cardInput.length + ':' + item.cardOutput.length : ''}`;
+    const sig = `${item.cat}|${item.special || ''}|${item.verb}|${item.target}|${item.isRunning ? 1 : 0}|${item.diffStats ? `${item.diffStats.add}/${item.diffStats.del}` : ''}|${pillSig}|${cardLenSig}`;
+    const isCardOpen = hasCard && ts.expandedCards.has(item.id);
 
-    itemEl.setAttribute('data-cat', item.cat);
+    setAttrIfChanged(itemEl, 'data-cat', item.cat);
     if (item.special) {
-      itemEl.setAttribute('data-special', item.special);
-      itemEl.setAttribute('data-special-key', item.specialKey);
+      setAttrIfChanged(itemEl, 'data-special', item.special);
+      setAttrIfChanged(itemEl, 'data-special-key', item.specialKey);
     } else {
-      itemEl.removeAttribute('data-special');
-      itemEl.removeAttribute('data-special-key');
+      removeAttrIfPresent(itemEl, 'data-special');
+      removeAttrIfPresent(itemEl, 'data-special-key');
     }
-    if (hasCard) itemEl.setAttribute('data-expandable', '1');
-    else itemEl.removeAttribute('data-expandable');
+    if (hasCard) setAttrIfChanged(itemEl, 'data-expandable', '1');
+    else removeAttrIfPresent(itemEl, 'data-expandable');
 
-    if (ts.expandedCards.has(item.id)) itemEl.setAttribute('data-card-open', '1');
-    else itemEl.removeAttribute('data-card-open');
+    if (isCardOpen) setAttrIfChanged(itemEl, 'data-card-open', '1');
+    else removeAttrIfPresent(itemEl, 'data-card-open');
 
-    if (item.isRunning) itemEl.setAttribute('data-running', '1');
-    else itemEl.removeAttribute('data-running');
+    if (item.isRunning) setAttrIfChanged(itemEl, 'data-running', '1');
+    else removeAttrIfPresent(itemEl, 'data-running');
 
     if (itemEl.dataset.agyloomToolSig !== sig) {
       itemEl.dataset.agyloomToolSig = sig;
@@ -2102,12 +2413,15 @@
         rowBtn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (ts.expandedCards.has(item.id)) {
-            ts.expandedCards.delete(item.id);
+          const curItem = itemEl.__agyloomItem || item;
+          if (ts.expandedCards.has(curItem.id)) {
+            ts.expandedCards.delete(curItem.id);
             itemEl.removeAttribute('data-card-open');
+            syncLazyToolCard(itemEl, curItem, false);
           } else {
-            ts.expandedCards.add(item.id);
+            ts.expandedCards.add(curItem.id);
             itemEl.setAttribute('data-card-open', '1');
+            syncLazyToolCard(itemEl, curItem, true);
           }
         });
       }
@@ -2117,39 +2431,11 @@
 
       syncOrAnimateRowLabel(itemEl, iconBox, labelSegments, metaNodes, shouldAnimateNew && isNewToolEl);
 
-      if (hasCard) {
-        const card = document.createElement('div');
-        card.className = 'agyloom-tool-card';
-
-        if (item.cardMetaLeft || item.cardMetaRight) {
-          const metaBar = document.createElement('div');
-          metaBar.className = 'agyloom-card-meta-bar';
-          const leftSpan = document.createElement('span');
-          leftSpan.textContent = item.cardMetaLeft || '';
-          const rightSpan = document.createElement('span');
-          rightSpan.textContent = item.cardMetaRight || '';
-          metaBar.appendChild(leftSpan);
-          metaBar.appendChild(rightSpan);
-          card.appendChild(metaBar);
-        }
-
-        const cardBody = document.createElement('div');
-        cardBody.className = 'agyloom-card-body';
-        if (item.cardInput) {
-          const preIn = document.createElement('pre');
-          preIn.className = 'agyloom-card-section';
-          preIn.textContent = item.cardInput;
-          cardBody.appendChild(preIn);
-        }
-        if (item.cardOutput) {
-          const preOut = document.createElement('pre');
-          preOut.className = 'agyloom-card-section';
-          preOut.textContent = item.cardOutput;
-          cardBody.appendChild(preOut);
-        }
-        card.appendChild(cardBody);
-        itemEl.appendChild(card);
+      if (isCardOpen) {
+        syncLazyToolCard(itemEl, item, true);
       }
+    } else if (hasCard) {
+      syncLazyToolCard(itemEl, item, isCardOpen);
     }
 
     if (itemEl.parentElement !== parentEl) parentEl.appendChild(itemEl);
@@ -2328,6 +2614,7 @@
       }
     }
 
+    let bodyStructureChanged = false;
     const reconcilePhaseNode = (phase, containerEl, isBranchMode = false) => {
       validIds.add(phase.id);
       let isNewPhaseEl = false;
@@ -2336,6 +2623,7 @@
 
       if (!phaseEl) {
         isNewPhaseEl = true;
+        bodyStructureChanged = true;
         phaseEl = document.createElement('div');
         phaseEl.className = isBranchMode ? 'agyloom-branch-group' : 'agyloom-phase-node';
         phaseEl.setAttribute('data-agyloom-owned', '1');
@@ -2364,18 +2652,6 @@
           headBtn.appendChild(subSpan);
           headBtn.insertAdjacentHTML('beforeend', ICONS.thinkChevron);
 
-          headBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (ts.collapsedThinks.has(phase.id)) {
-              ts.collapsedThinks.delete(phase.id);
-              phaseEl.setAttribute('data-think-open', '1');
-            } else {
-              ts.collapsedThinks.add(phase.id);
-              phaseEl.setAttribute('data-think-open', '0');
-            }
-          });
-
           const proseWrap = document.createElement('div');
           proseWrap.className = 'agyloom-think-prose-wrap';
 
@@ -2385,7 +2661,25 @@
             if (proseEl.dataset.programmaticScroll === '1') return;
             const distFromBottom = proseEl.scrollHeight - proseEl.clientHeight - proseEl.scrollTop;
             proseEl.dataset.userScrolled = distFromBottom > 22 ? '1' : '0';
-            proseWrap.setAttribute('data-at-bottom', distFromBottom < 12 ? '1' : '0');
+            setAttrIfChanged(proseWrap, 'data-at-bottom', distFromBottom < 12 ? '1' : '0');
+          }, { passive: true });
+
+          headBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (ts.collapsedThinks.has(phase.id)) {
+              ts.collapsedThinks.delete(phase.id);
+              phaseEl.setAttribute('data-think-open', '1');
+              const tObj = ts.thinkStreams.get(phase.id);
+              if (tObj && !tObj.inQueue && tObj.targetText) {
+                renderThinkingProse(proseEl, tObj.targetText);
+                tObj.shownLen = tObj.targetText.length;
+              }
+              scheduleTreeBalance(bodyEl);
+            } else {
+              ts.collapsedThinks.add(phase.id);
+              phaseEl.setAttribute('data-think-open', '0');
+            }
           });
 
           proseWrap.appendChild(proseEl);
@@ -2401,13 +2695,15 @@
           phaseEl.appendChild(thinkBar);
           phaseEl.appendChild(proseWrap);
 
-          if (shouldAnimateNew && phase.isStreaming) {
+          if (shouldAnimateNew && phase.isStreaming && isOpen) {
             const tObj = { containerEl: proseEl, targetText: phase.thinkingText, shownLen: 0, inQueue: true };
             ts.thinkStreams.set(phase.id, tObj);
             customThinkQueue.push(tObj);
             ensureStreamTicker();
           } else {
-            renderThinkingProse(proseEl, phase.thinkingText);
+            if (isOpen) {
+              renderThinkingProse(proseEl, phase.thinkingText);
+            }
             ts.thinkStreams.set(phase.id, { containerEl: proseEl, targetText: phase.thinkingText, shownLen: phase.thinkingText.length, inQueue: false });
           }
         } else {
@@ -2431,14 +2727,31 @@
         childrenEl = phaseEl.querySelector(':scope > .agyloom-phase-children');
       }
 
-      phaseEl.setAttribute('data-has-tools', phase.children.length > 0 ? '1' : '0');
-      phaseEl.setAttribute('data-has-think', phase.hasThinking ? '1' : '0');
+      // Fast-path skip for already-finished unchanged phases
+      const tObjStream = phase.hasThinking ? ts.thinkStreams.get(phase.id) : null;
+      const isPhaseVisuallyStreaming = Boolean(phase.isStreaming || tObjStream?.inQueue);
+      const anyChildRunning = phase.children.some(c => c.isRunning);
+      const isOpenThink = !ts.collapsedThinks.has(phase.id);
+      if (!isNewPhaseEl && !isPhaseVisuallyStreaming && !anyChildRunning) {
+        const lastChild = phase.children.length ? phase.children[phase.children.length - 1] : null;
+        const quickPhaseSig = `${phase.hasThinking ? 1 : 0}|${isOpenThink ? 1 : 0}|${phase.thinkingText.length}|${phase.durSec}|${phase.children.length}|${lastChild ? lastChild.id + ':' + (lastChild.latency || '') + ':' + (ts.expandedCards.has(lastChild.id) ? 1 : 0) : ''}|${ts.expandedCards.size}`;
+        if (phaseEl.__agyloomPhaseSig === quickPhaseSig && phaseEl.parentElement === containerEl) {
+          for (let ci = 0; ci < phase.children.length; ci++) {
+            validIds.add(phase.children[ci].id);
+          }
+          return;
+        }
+        phaseEl.__agyloomPhaseSig = quickPhaseSig;
+      } else {
+        phaseEl.__agyloomPhaseSig = '';
+      }
+
+      setAttrIfChanged(phaseEl, 'data-has-tools', phase.children.length > 0 ? '1' : '0');
+      setAttrIfChanged(phaseEl, 'data-has-think', phase.hasThinking ? '1' : '0');
 
       if (phase.hasThinking) {
-        phaseEl.setAttribute('data-think-open', !ts.collapsedThinks.has(phase.id) ? '1' : '0');
-        const tObjStream = ts.thinkStreams.get(phase.id);
-        const isPhaseVisuallyStreaming = Boolean(phase.isStreaming || tObjStream?.inQueue);
-        phaseEl.setAttribute('data-streaming', isPhaseVisuallyStreaming ? '1' : '0');
+        setAttrIfChanged(phaseEl, 'data-think-open', isOpenThink ? '1' : '0');
+        setAttrIfChanged(phaseEl, 'data-streaming', isPhaseVisuallyStreaming ? '1' : '0');
         const liveSec = phase.isStreaming && phase.startedAtMs
           ? Math.max(1, Math.floor((Date.now() - phase.startedAtMs) / 1000))
           : phase.durSec;
@@ -2469,10 +2782,14 @@
         }
         if (subSpan && subSpan.textContent !== subText) subSpan.textContent = subText;
 
-        const tObj = ts.thinkStreams.get(phase.id);
+        const tObj = tObjStream;
         if (tObj && tObj.targetText !== phase.thinkingText) {
+          bodyStructureChanged = true;
           tObj.targetText = phase.thinkingText;
-          if (shouldAnimateNew) {
+          if (!isOpenThink) {
+            tObj.inQueue = false;
+            tObj.shownLen = phase.thinkingText.length;
+          } else if (shouldAnimateNew) {
             if (!tObj.inQueue) {
               tObj.inQueue = true;
               customThinkQueue.push(tObj);
@@ -2484,13 +2801,12 @@
           }
         }
       } else {
-        const anyChildRunning = phase.children.some(c => c.isRunning);
-        phaseEl.setAttribute('data-running', anyChildRunning ? '1' : '0');
+        setAttrIfChanged(phaseEl, 'data-running', anyChildRunning ? '1' : '0');
         const silentHead = phaseEl.querySelector(':scope > .agyloom-phase-silent-head');
         if (silentHead) {
           const kind = phase.kind || 'followup';
-          silentHead.setAttribute('data-kind', kind);
-          silentHead.setAttribute('data-running', anyChildRunning ? '1' : '0');
+          setAttrIfChanged(silentHead, 'data-kind', kind);
+          setAttrIfChanged(silentHead, 'data-running', anyChildRunning ? '1' : '0');
           const labelSpan = silentHead.querySelector('.agyloom-phase-silent-label') || silentHead.querySelector('span:last-child');
           const allQuestions = phase.children.length > 0 && phase.children.every(c => c.cat === 'question');
           const n = phase.children.length;
@@ -2507,12 +2823,17 @@
       }
 
       if (childrenEl) {
-        childrenEl.setAttribute('data-tool-count', String(phase.children.length));
-        childrenEl.setAttribute('data-multi', phase.children.length >= 2 ? '1' : '0');
+        const prevToolCount = childrenEl.getAttribute('data-tool-count');
+        const nextToolCount = String(phase.children.length);
+        if (prevToolCount !== nextToolCount) {
+          childrenEl.setAttribute('data-tool-count', nextToolCount);
+          bodyStructureChanged = true;
+        }
+        setAttrIfChanged(childrenEl, 'data-multi', phase.children.length >= 2 ? '1' : '0');
         if (phase.children.length === 0) {
-          childrenEl.style.display = 'none';
+          if (childrenEl.style.display !== 'none') childrenEl.style.display = 'none';
         } else {
-          childrenEl.style.display = '';
+          if (childrenEl.style.display !== '') childrenEl.style.display = '';
           for (const childItem of phase.children) {
             validIds.add(childItem.id);
             renderToolItemNode(childItem, ts, shouldAnimateNew, childrenEl);
@@ -2530,6 +2851,7 @@
       let branchesEl;
 
       if (!unitEl) {
+        bodyStructureChanged = true;
         unitEl = document.createElement('div');
         unitEl.className = 'agyloom-tree-unit';
         unitEl.setAttribute('data-agyloom-owned', '1');
@@ -2551,18 +2873,26 @@
 
       const hasBranches = unit.followups.length > 0;
       const trunkHasTools = unit.lead.children.length > 0;
-      unitEl.setAttribute('data-has-branches', hasBranches ? '1' : '0');
-      unitEl.setAttribute('data-trunk-has-tools', trunkHasTools ? '1' : '0');
+      if (unitEl.getAttribute('data-has-branches') !== (hasBranches ? '1' : '0')) {
+        unitEl.setAttribute('data-has-branches', hasBranches ? '1' : '0');
+        bodyStructureChanged = true;
+      }
+      setAttrIfChanged(unitEl, 'data-trunk-has-tools', trunkHasTools ? '1' : '0');
 
       reconcilePhaseNode(unit.lead, trunkEl, false);
 
       if (hasBranches) {
         if (branchesEl) {
-          branchesEl.style.display = '';
+          if (branchesEl.style.display !== '') branchesEl.style.display = '';
           const mergedFollowupChildren = [];
+          let branchRunning = false;
           for (const fPhase of unit.followups) {
-            mergedFollowupChildren.push(...fPhase.children);
+            for (const fc of fPhase.children) {
+              mergedFollowupChildren.push(fc);
+              if (fc.isRunning) branchRunning = true;
+            }
           }
+          setAttrIfChanged(unitEl, 'data-branch-running', branchRunning ? '1' : '0');
           const mergedFollowupPhase = {
             id: `branches_${unit.lead.id}`,
             kind: 'followup',
@@ -2575,7 +2905,8 @@
           reconcilePhaseNode(mergedFollowupPhase, branchesEl, true);
         }
       } else {
-        if (branchesEl) branchesEl.style.display = 'none';
+        removeAttrIfPresent(unitEl, 'data-branch-running');
+        if (branchesEl && branchesEl.style.display !== 'none') branchesEl.style.display = 'none';
       }
 
       if (unitEl.parentElement !== bodyEl) bodyEl.appendChild(unitEl);
@@ -2583,13 +2914,14 @@
 
     for (const [id, el] of ts.bodyEls.entries()) {
       if (!validIds.has(id)) {
+        bodyStructureChanged = true;
         el.remove();
         ts.bodyEls.delete(id);
         ts.thinkStreams.delete(id);
       }
     }
 
-    if (ts.expanded && !ts.toolsOnly) {
+    if (ts.expanded && !ts.toolsOnly && bodyStructureChanged) {
       scheduleTreeBalance(bodyEl);
     }
   }
@@ -2661,70 +2993,29 @@
     );
 
     const cleanupOwned = () => {
+      respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"] > .agyloom-chain-body').forEach(b => unobserveChainBodyResize(b));
       respEl.querySelectorAll(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"], :scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"], :scope > .agyloom-live-focus[data-agyloom-owned="1"]').forEach(el => el.remove());
       const prevTs = turnStates.get(respEl);
       if (prevTs?.segmentStates) prevTs.segmentStates.clear();
     };
 
     if (model.phases.length === 0) {
-      respEl.removeAttribute('data-agyloom-replaced-turn');
+      removeAttrIfPresent(respEl, 'data-agyloom-replaced-turn');
       respEl.querySelectorAll('[data-agyloom-native-hidden="1"]').forEach((el) => {
         el.removeAttribute('data-agyloom-native-hidden');
       });
       cleanupOwned();
       respEl.__agyloomHideOpts = null;
+      respEl.__agyloomRenderCtx = null;
       return;
     }
 
-    respEl.setAttribute('data-agyloom-replaced-turn', '1');
+    setAttrIfChanged(respEl, 'data-agyloom-replaced-turn', '1');
+    respEl.__agyloomRenderCtx = { model, isLatestTurn, isStreamingNow };
     const ts = getTurnState(respEl, model.executionId, loomConfig.defaultExpanded ? isLatestTurn : false);
 
     // Build chronological segments: [chain0, standaloneReply0, chain1, standaloneReply1, ...]
     const segments = buildTimelineSegments(model.phases);
-
-    // Identify whether the final reply segment is visibly rendered at top level of native stepList
-    const isNativeNodeVisiblyRendered = (node, seg) => {
-      if (!node || !node.isConnected) return false;
-      if (node.closest('[data-agyloom-native-hidden="1"]')) return false;
-      if (isInsideCollapsibleBody(node)) return false;
-      if (typeof getComputedStyle === 'function') {
-        const cs = getComputedStyle(node);
-        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
-      }
-      const hasVisibleContent = (el) => {
-        if (!el || !el.isConnected) return false;
-        if (el.closest('[data-agyloom-native-hidden="1"]')) return false;
-        if (isInsideCollapsibleBody(el)) return false;
-        if (el.getAttribute('data-agyloom-reveal') === 'pending') return false;
-        if (el.querySelector('[data-agyloom-reveal="pending"]')) return false;
-        if (!(el.textContent || '').trim()) return false;
-        if (typeof getComputedStyle === 'function') {
-          const cs = getComputedStyle(el);
-          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
-        }
-        return true;
-      };
-      for (const pr of node.querySelectorAll('[data-testid="planner-response-text"]')) {
-        if (hasVisibleContent(pr)) return true;
-      }
-      for (const md of node.querySelectorAll('[data-markdown-root]')) {
-        if (md.closest('[data-testid="planner-response-text"]')) continue;
-        if (hasVisibleContent(md)) return true;
-      }
-      const durableText = getDurableReplyText(respEl, seg);
-      if (durableText && durableText.length > 0) {
-        return true;
-      }
-      const prefix = seg.replyText.replace(/[*`#\-\s>\[\]]/g, '').slice(0, 12);
-      if (!prefix) return false;
-      for (const child of node.children) {
-        if (child.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]')) continue;
-        if (isInsideCollapsibleBody(child)) continue;
-        const txt = (child.textContent || '').replace(/[*`#\-\s>\[\]]/g, '');
-        if (txt && txt.includes(prefix)) return true;
-      }
-      return false;
-    };
 
     const findNativeReplyCandidate = (cand) => {
       if (cand.responseStepIndex !== null && cand.responseStepIndex !== undefined) {
@@ -2838,15 +3129,25 @@
 
     const applyTurnVisualFlags = () => {
       if (dock) {
-        dock.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
-        if (ts.toolsOnly) dock.setAttribute('data-tools-only', '1');
-        else dock.removeAttribute('data-tools-only');
+        setAttrIfChanged(dock, 'data-expanded', ts.expanded ? 'true' : 'false');
+        if (ts.toolsOnly) setAttrIfChanged(dock, 'data-tools-only', '1');
+        else removeAttrIfPresent(dock, 'data-tools-only');
       }
       respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"]').forEach((cRoot) => {
-        cRoot.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
-        if (ts.toolsOnly) cRoot.setAttribute('data-tools-only', '1');
-        else cRoot.removeAttribute('data-tools-only');
+        setAttrIfChanged(cRoot, 'data-expanded', ts.expanded ? 'true' : 'false');
+        if (ts.toolsOnly) setAttrIfChanged(cRoot, 'data-tools-only', '1');
+        else removeAttrIfPresent(cRoot, 'data-tools-only');
       });
+    };
+
+    const rerenderCurrentTurnNow = () => {
+      respEl.__agyloomTurnSig = '';
+      const ctx = respEl.__agyloomRenderCtx;
+      if (ctx) {
+        renderTurnTimeline(respEl, ctx.model, ctx.isLatestTurn, ctx.isStreamingNow);
+      } else {
+        applyTurnVisualFlags();
+      }
     };
 
     if (!dock) {
@@ -2880,7 +3181,7 @@
         e.preventDefault();
         e.stopPropagation();
         persistTurnExpanded(ts, !ts.expanded, { userAction: true, autoCollapse: false });
-        applyTurnVisualFlags();
+        rerenderCurrentTurnNow();
       });
 
       headerWrap.appendChild(headerRow);
@@ -2905,16 +3206,26 @@
       if (nativePlanEl) {
         const planItems = Array.from(nativePlanEl.querySelectorAll('[data-testid="step-plan-item"]'));
         const totalSteps = planItems.length;
-        const doneSteps = planItems.filter(li => li.getAttribute('data-status') === 'done').length;
-        const activeItem = planItems.find(li => li.getAttribute('data-status') === 'in_progress');
+        let doneSteps = 0;
+        let activeItem = null;
+        const planSigParts = [nativePlanEl.getAttribute('data-ag-sp-running') || '', String(totalSteps)];
+        for (let pi = 0; pi < planItems.length; pi++) {
+          const li = planItems[pi];
+          const stAttr = li.getAttribute('data-status') || '';
+          if (stAttr === 'done') doneSteps++;
+          else if (!activeItem && stAttr === 'in_progress') activeItem = li;
+          const lbl = li.querySelector('[title]')?.getAttribute('title') || li.textContent || '';
+          planSigParts.push(`${stAttr}:${lbl.trim()}`);
+        }
         const activeTitle = activeItem
           ? (activeItem.querySelector('[title]')?.getAttribute('title') || activeItem.textContent || '').replace(/\s*In progress\s*$/i, '').trim()
           : '';
         const allStepsDone = totalSteps > 0 && doneSteps === totalSteps;
-        const planSig = nativePlanEl.innerHTML + '|' + (nativePlanEl.getAttribute('data-ag-sp-running') || '');
+        const planSig = planSigParts.join('|');
         hasRunningPlan = Boolean(
           nativePlanEl.getAttribute('data-ag-sp-running') === '1' ||
-          nativePlanEl.querySelector('[data-status="in_progress"], [data-testid="status-loading-spinner"]')
+          activeItem ||
+          nativePlanEl.querySelector('[data-testid="status-loading-spinner"]')
         );
 
         let planToggle = pinnedPlanSlot.querySelector(':scope > .agyloom-plan-toggle');
@@ -3143,7 +3454,7 @@
         e.preventDefault();
         e.stopPropagation();
         persistTurnExpanded(ts, !ts.expanded, { userAction: true, autoCollapse: false });
-        applyTurnVisualFlags();
+        rerenderCurrentTurnNow();
       });
 
       const stackEl = document.createElement('span');
@@ -3212,7 +3523,7 @@
           if (ts.toolsOnly && !ts.expanded) {
             persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
           }
-          applyTurnVisualFlags();
+          rerenderCurrentTurnNow();
           filterBtn.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
         });
         headerRow.appendChild(filterBtn);
@@ -3241,7 +3552,7 @@
             e.stopPropagation();
             if (!ts.expanded) {
               persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
-              applyTurnVisualFlags();
+              rerenderCurrentTurnNow();
             }
             const targets = respEl.querySelectorAll(`.agyloom-tool-item[data-special-key="${CSS.escape(sp.key)}"]`);
             if (targets.length) {
@@ -3302,15 +3613,11 @@
           ? `[data-step-index="${CSS.escape(String(seg.responseStepIndex))}"] [data-testid="planner-response-text"]`
           : '';
         const nativeReply = nativeSelector ? stepList.querySelector(nativeSelector) : null;
-        const nativeHtml = nativeReply?.innerHTML || '';
-        const hasNativeRendered = Boolean(nativeReply && nativeHtml.trim() && (nativeReply.textContent || '').trim());
-        const durableText = getDurableReplyText(respEl, seg);
-        if (durableText) {
-          seg.durableText = durableText;
-        }
+        const nativeTxt = nativeReply ? (nativeReply.textContent || '').trim() : '';
+        const hasNativeRendered = Boolean(nativeReply && nativeTxt.length > 0);
 
         if (hasNativeRendered) {
-          const cloneSig = `native:${seg.replyText.length}:${nativeHtml}`;
+          const cloneSig = `native:${seg.replyText.length}:${nativeTxt.length}:${nativeReply.childElementCount}:${nativeTxt.slice(0, 24)}:${nativeTxt.slice(-24)}`;
           if (replyEl.dataset.agyloomReplySig !== cloneSig) {
             replyEl.dataset.agyloomReplySig = cloneSig;
             const clone = nativeReply.cloneNode(true);
@@ -3361,20 +3668,26 @@
         cBody = document.createElement('div');
         cBody.className = 'agyloom-chain-body';
         cBody.setAttribute('data-agyloom-owned', '1');
-        if (typeof ResizeObserver === 'function') {
-          const ro = new ResizeObserver(() => scheduleTreeBalance(cBody));
-          ro.observe(cBody);
-        }
         cRoot.appendChild(cBody);
       } else {
         cBody = cRoot.querySelector(':scope > .agyloom-chain-body');
       }
 
       const chainHasTools = seg.phases.some(p => p.children.length > 0);
-      cRoot.setAttribute('data-has-tools', chainHasTools ? '1' : '0');
+      setAttrIfChanged(cRoot, 'data-has-tools', chainHasTools ? '1' : '0');
 
       const segTs = getSegmentTurnState(ts, chainKey);
-      reconcileChainBody(cBody, seg.phases, segTs, isLatestTurn, isStreamingNow);
+      if (ts.expanded) {
+        observeChainBodyResize(cBody);
+        reconcileChainBody(cBody, seg.phases, segTs, isLatestTurn, isStreamingNow);
+      } else {
+        unobserveChainBodyResize(cBody);
+        if (cBody.childElementCount > 0) {
+          cBody.replaceChildren();
+          segTs.bodyEls.clear();
+          segTs.thinkStreams.clear();
+        }
+      }
 
       activeSegmentEls.add(cRoot);
       if (seenKeptNative) afterStepListNodes.push(cRoot);
@@ -3419,7 +3732,11 @@
 
     // Remove stale owned nodes in respEl that are no longer part of active segments
     respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"], :scope > .agyloom-live-focus[data-agyloom-owned="1"]').forEach((el) => {
-      if (!activeSegmentEls.has(el)) el.remove();
+      if (!activeSegmentEls.has(el)) {
+        const staleBody = el.querySelector?.(':scope > .agyloom-chain-body');
+        if (staleBody) unobserveChainBodyResize(staleBody);
+        el.remove();
+      }
     });
 
     // Place beforeStepListNodes immediately before stepList in exact chronological order
@@ -3461,9 +3778,16 @@
     if (typeof flushAllBufferedText === 'function') {
       flushAllBufferedText();
     }
+    if (sharedBodyResizeObserver) {
+      observedChainBodies.forEach(b => { try { sharedBodyResizeObserver.unobserve(b); } catch (_) {} });
+      observedChainBodies.clear();
+    }
     document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"], .agyloom-chain-root[data-agyloom-owned="1"], .agyloom-standalone-reply[data-agyloom-owned="1"], .agyloom-live-focus[data-agyloom-owned="1"]').forEach(el => el.remove());
     document.querySelectorAll('[data-testid="agent-response"]').forEach(respEl => {
       respEl.__agyloomHideOpts = null;
+      respEl.__agyloomTurnSig = '';
+      respEl.__agyloomCachedModel = null;
+      respEl.__agyloomRenderCtx = null;
       const ts = turnStates.get(respEl);
       if (ts) {
         ts.headerSig = '';
@@ -3483,6 +3807,8 @@
     const prevCollapseOnReply = loomConfig.collapseOnReply;
     loomConfig = sanitizeConfig({ ...loomConfig, ...nextCfg });
     loomEnabled = loomConfig.enabled;
+    configVersion++;
+    cachedSnapshot = null;
     persistConfigLocal(loomConfig);
     document.documentElement.setAttribute('data-agyloom-mode', loomEnabled ? 'enhanced' : 'official');
 
@@ -3526,7 +3852,7 @@
         teardownLoomChains();
       }
     } else {
-      syncAll();
+      syncAll(true);
     }
     return { ...loomConfig };
   }
@@ -3535,15 +3861,35 @@
     return applyConfig({ enabled: Boolean(next) }).enabled;
   }
 
+  let cachedSnapshot = null;
+  let cachedSnapshotTs = 0;
+
   function getSnapshot() {
+    const now = performance.now();
     const responses = document.querySelectorAll('[data-testid="agent-response"]');
+    const chainsCount = document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"]').length;
+    if (
+      cachedSnapshot &&
+      cachedSnapshot.enabled === loomEnabled &&
+      cachedSnapshot.responses === responses.length &&
+      cachedSnapshot.chains === chainsCount &&
+      cachedSnapshot.title === document.title &&
+      (now - cachedSnapshotTs < (loomEnabled ? 1200 : 4000))
+    ) {
+      return cachedSnapshot;
+    }
+
     const skillsSet = new Set();
     const mcpsSet = new Set();
     let totalTools = 0;
 
     for (let i = 0; i < responses.length; i++) {
-      const { steps, anchorBtn } = extractStepsForResponse(responses[i]);
-      const model = parseStepsToModel(steps, anchorBtn, false);
+      const respEl = responses[i];
+      let model = loomEnabled ? respEl.__agyloomCachedModel : null;
+      if (!model) {
+        const { steps, anchorBtn } = extractStepsForResponse(respEl);
+        model = parseStepsToModel(steps, anchorBtn, false);
+      }
       totalTools += model.toolCount || 0;
       for (const sp of model.specials || []) {
         if (sp.kind === 'skill') skillsSet.add(sp.fullLabel);
@@ -3551,39 +3897,40 @@
       }
     }
 
-    return {
+    cachedSnapshot = {
       injected: true,
-      version: '0.2.30-a',
+      version: '0.2.31-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
       responses: responses.length,
-      chains: document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"]').length,
+      chains: chainsCount,
       totalTools,
       skills: Array.from(skillsSet),
       mcps: Array.from(mcpsSet)
     };
+    cachedSnapshotTs = now;
+    return cachedSnapshot;
   }
 
   function runUiAction(action) {
     if (action === 'sync_now') {
-      syncAll();
+      syncAll(true);
       return { ok: true, chains: document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"]').length };
     }
     if (!loomEnabled) {
       return { ok: false, reason: 'official_mode' };
     }
 
-    const roots = document.querySelectorAll('.agyloom-chain-root[data-agyloom-owned="1"]');
     const docks = document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"]');
     if (action === 'expand_all' || action === 'collapse_all') {
       const expand = action === 'expand_all';
       document.querySelectorAll('[data-testid="agent-response"]').forEach((respEl) => {
         const ts = turnStates.get(respEl);
         if (ts) persistTurnExpanded(ts, expand, { userAction: true, autoCollapse: false });
+        respEl.__agyloomTurnSig = '';
       });
-      roots.forEach(r => r.setAttribute('data-expanded', expand ? 'true' : 'false'));
-      docks.forEach(d => d.setAttribute('data-expanded', expand ? 'true' : 'false'));
+      syncAll(true);
       return { ok: true, count: docks.length, expanded: expand };
     }
 
@@ -3594,24 +3941,12 @@
         if (!ts) return;
         if (nextVal === null) nextVal = !ts.toolsOnly;
         persistTurnToolsOnly(ts, nextVal);
-        const dock = respEl.querySelector(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"]');
-        const segRoots = respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"]');
         if (nextVal && !ts.expanded) {
           persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
         }
-        if (dock) {
-          dock.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
-          if (nextVal) dock.setAttribute('data-tools-only', '1');
-          else dock.removeAttribute('data-tools-only');
-          const btn = dock.querySelector('.agyloom-filter-btn');
-          if (btn) btn.setAttribute('data-active', nextVal ? '1' : '0');
-        }
-        segRoots.forEach((segRoot) => {
-          segRoot.setAttribute('data-expanded', ts.expanded ? 'true' : 'false');
-          if (nextVal) segRoot.setAttribute('data-tools-only', '1');
-          else segRoot.removeAttribute('data-tools-only');
-        });
+        respEl.__agyloomTurnSig = '';
       });
+      syncAll(true);
       return { ok: true, toolsOnly: Boolean(nextVal) };
     }
 
@@ -3658,8 +3993,24 @@
     return { pending, releaseAll: false };
   }
 
-  function syncAll() {
-    syncTheme();
+  const dirtyResponses = new Set();
+  let stickBottomRafId = null;
+
+  function computeFastTurnSig(respEl, stepListEl, steps, isLatest, isTurnRunning) {
+    const ts = turnStates.get(respEl);
+    const len = Array.isArray(steps) ? steps.length : 0;
+    const lastSt = len > 0 ? steps[len - 1] : null;
+    const lastThinkLen = lastSt?.step?.value?.thinking?.length || 0;
+    const lastRespLen = (lastSt?.step?.value?.response || lastSt?.step?.value?.modifiedResponse || '').length;
+    const lastStatus = lastSt?.status ?? '';
+    const lastTcLen = lastSt?.step?.value?.toolCalls?.length || 0;
+    const hasReplaced = respEl.getAttribute('data-agyloom-replaced-turn') === '1' ? 1 : 0;
+    const childCount = stepListEl ? stepListEl.childElementCount : 0;
+    return `${configVersion}|${isLatest ? 1 : 0}|${isTurnRunning ? 1 : 0}|${hasReplaced}|${len}|${lastStatus}|${lastThinkLen}|${lastRespLen}|${lastTcLen}|${childCount}|${ts ? (ts.expanded ? 1 : 0) : -1}|${ts ? (ts.toolsOnly ? 1 : 0) : -1}|${ts ? (ts.planCollapsed ? 1 : 0) : -1}`;
+  }
+
+  function syncAll(forceAll = false) {
+    syncTheme(false);
     if (!loomEnabled) return;
 
     const vp = getViewport();
@@ -3673,51 +4024,96 @@
       flushAllBufferedText();
       userScrolledUp = false;
       renderedScrollTop = null;
+      forceAll = true;
     }
     if (vp) lastViewportEl = vp;
     if (nextCascadeId) lastCascadeId = nextCascadeId;
 
-    const prevScrollHeight = vp ? vp.scrollHeight : 0;
-    const prevScrollTop = vp ? vp.scrollTop : 0;
-    const wasNearBottom = vp ? (prevScrollHeight - vp.clientHeight - prevScrollTop < 64) : false;
-
     const streaming = isActivelyStreaming();
-    pruneTextQueueAndReleasePending();
+    const hasTrajRunning = Boolean(
+      trajMeta && (
+        trajMeta.isRunning === true ||
+        trajMeta.status === 2 ||
+        (Array.isArray(trajMeta.pendingUserInputs) && trajMeta.pendingUserInputs.length > 0)
+      )
+    );
+    if (textQueue.length > 0 || document.querySelector('[data-agyloom-reveal="pending"]')) {
+      pruneTextQueueAndReleasePending();
+    }
+
+    let wasNearBottom = false;
+    let measuredScroll = false;
+    let anyTurnUpdated = false;
+    const hasActiveQueue = textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0;
+
+    const ensureScrollBaseline = () => {
+      if (measuredScroll || !vp || userScrolledUp || isApplyingOwnScroll || hasActiveQueue) return;
+      measuredScroll = true;
+      wasNearBottom = (vp.scrollHeight - vp.clientHeight - vp.scrollTop < 64);
+    };
 
     for (let i = 0; i < responses.length; i++) {
       const respEl = responses[i];
-      const { steps, anchorBtn, anchors } = extractStepsForResponse(respEl);
-      const hasRunningStep = Array.isArray(steps) && steps.some(st => st?.status === 1 || st?.status === 2);
-      const hasTrajRunning = Boolean(
-        trajMeta && (
-          trajMeta.isRunning === true ||
-          trajMeta.status === 2 ||
-          (Array.isArray(trajMeta.pendingUserInputs) && trajMeta.pendingUserInputs.length > 0)
-        )
-      );
+      const isLatest = i === lastIdx;
+      const isDirty = forceAll || dirtyResponses.has(respEl);
+      dirtyResponses.delete(respEl);
+
+      // Ultra-fast O(1) skip for historical completed turns that were not mutated
+      if (!isLatest && !isDirty && respEl.__agyloomTurnSig && respEl.__agyloomCachedModel && respEl.getAttribute('data-agyloom-replaced-turn') === '1') {
+        const tsPrev = turnStates.get(respEl);
+        if (tsPrev && respEl.__agyloomLastExpanded === tsPrev.expanded && respEl.__agyloomLastToolsOnly === tsPrev.toolsOnly && respEl.__agyloomLastPlanCollapsed === tsPrev.planCollapsed && respEl.__agyloomLastCfgVer === configVersion) {
+          continue;
+        }
+      }
+
       const stepListEl = respEl.querySelector(':scope > [data-step-list="true"]');
-      const hasSpinner = Boolean(stepListEl?.querySelector('[data-testid="status-loading-spinner"]'));
-      const isTurnRunning = (i === lastIdx) && (streaming || hasRunningStep || hasTrajRunning || hasSpinner);
+      const { steps, anchorBtn, anchors } = extractStepsForResponse(respEl);
+      const hasRunningStep = isLatest && Array.isArray(steps) && steps.some(st => st?.status === 1 || st?.status === 2);
+      const hasSpinner = isLatest && Boolean(stepListEl?.querySelector('[data-testid="status-loading-spinner"]'));
+      const isTurnRunning = isLatest && (streaming || hasRunningStep || hasTrajRunning || hasSpinner);
+
+      const fastSig = computeFastTurnSig(respEl, stepListEl, steps, isLatest, isTurnRunning);
+      if (!forceAll && !isTurnRunning && !isDirty && respEl.__agyloomTurnSig === fastSig && respEl.__agyloomCachedModel) {
+        continue;
+      }
+
+      ensureScrollBaseline();
+      anyTurnUpdated = true;
       const model = parseStepsToModel(steps, anchorBtn, isTurnRunning, respEl, anchors);
-      renderTurnTimeline(respEl, model, i === lastIdx, isTurnRunning);
+      respEl.__agyloomCachedModel = model;
+      renderTurnTimeline(respEl, model, isLatest, isTurnRunning);
       enhanceAnsweredQuestionCards(respEl);
+
+      const tsAfter = turnStates.get(respEl);
+      respEl.__agyloomTurnSig = computeFastTurnSig(respEl, stepListEl, steps, isLatest, isTurnRunning);
+      respEl.__agyloomLastExpanded = tsAfter ? tsAfter.expanded : false;
+      respEl.__agyloomLastToolsOnly = tsAfter ? tsAfter.toolsOnly : false;
+      respEl.__agyloomLastPlanCollapsed = tsAfter ? tsAfter.planCollapsed : false;
+      respEl.__agyloomLastCfgVer = configVersion;
     }
+
+    if (anyTurnUpdated) cachedSnapshot = null;
 
     if (window.__agyLoomSavedScroll) {
       restoreScrollSnapshot();
-    } else if (vp && wasNearBottom && !userScrolledUp && !isApplyingOwnScroll) {
-      const hasActiveQueue = textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0;
-      if (!hasActiveQueue && (vp.scrollHeight !== prevScrollHeight || vp.scrollTop !== prevScrollTop)) {
-        const nextBottom = Math.max(0, vp.scrollHeight - vp.clientHeight);
-        if (Math.abs(vp.scrollTop - nextBottom) > 2) {
-          isApplyingOwnScroll = true;
-          try {
-            vp.scrollTop = nextBottom;
-            renderedScrollTop = nextBottom;
-          } finally {
-            isApplyingOwnScroll = false;
+    } else if (anyTurnUpdated && vp && wasNearBottom && !userScrolledUp && !isApplyingOwnScroll) {
+      const stillHasQueue = textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0;
+      if (!stillHasQueue && !stickBottomRafId) {
+        stickBottomRafId = requestAnimationFrame(() => {
+          stickBottomRafId = null;
+          if (userScrolledUp || isApplyingOwnScroll || !vp.isConnected) return;
+          if (textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0) return;
+          const nextBottom = Math.max(0, vp.scrollHeight - vp.clientHeight);
+          if (Math.abs(vp.scrollTop - nextBottom) > 2) {
+            isApplyingOwnScroll = true;
+            try {
+              vp.scrollTop = nextBottom;
+              renderedScrollTop = nextBottom;
+            } finally {
+              isApplyingOwnScroll = false;
+            }
           }
-        }
+        });
       }
     }
   }
@@ -3747,12 +4143,43 @@
   let lastViewportEl = document.querySelector('[data-testid="autoscroll-viewport"]');
   let lastCascadeId = getTrajectoryMetaForResponse(getLastAgentResponse())?.cascadeId || null;
 
+  let cachedCancelBtn = null;
+  let cachedStreamingSig = '';
+  let cachedStreamingVal = false;
+  let cachedStreamingTs = 0;
+
   function isActivelyStreaming() {
-    const cancelBtn = document.querySelector('[data-testid="input-cancel-button"]');
-    if (!cancelBtn || cancelBtn.disabled) return false;
+    const now = performance.now();
+    if (cachedCancelBtn && cachedCancelBtn.isConnected && (now - cachedStreamingTs < 80)) {
+      const sig = `${cachedCancelBtn.disabled ? 1 : 0}|${cachedCancelBtn.hidden ? 1 : 0}|${cachedCancelBtn.className || ''}|${cachedCancelBtn.style?.cssText || ''}`;
+      if (sig === cachedStreamingSig) return cachedStreamingVal;
+    }
+    const cancelBtn = (cachedCancelBtn && cachedCancelBtn.isConnected)
+      ? cachedCancelBtn
+      : document.querySelector('[data-testid="input-cancel-button"]');
+    cachedCancelBtn = cancelBtn || null;
+    cachedStreamingTs = now;
+    if (!cancelBtn || cancelBtn.disabled || cancelBtn.hidden) {
+      cachedStreamingSig = cancelBtn ? `${cancelBtn.disabled ? 1 : 0}|${cancelBtn.hidden ? 1 : 0}|${cancelBtn.className || ''}|${cancelBtn.style?.cssText || ''}` : '';
+      cachedStreamingVal = false;
+      return false;
+    }
+    const sig = `${cancelBtn.disabled ? 1 : 0}|${cancelBtn.hidden ? 1 : 0}|${cancelBtn.className || ''}|${cancelBtn.style?.cssText || ''}`;
+    cachedStreamingSig = sig;
+    if (cancelBtn.style?.display === 'none' || cancelBtn.style?.visibility === 'hidden' || cancelBtn.style?.opacity === '0') {
+      cachedStreamingVal = false;
+      return false;
+    }
     const cs = getComputedStyle(cancelBtn);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
-    if (typeof cancelBtn.getClientRects === 'function' && cancelBtn.getClientRects().length === 0 && cancelBtn.offsetParent === null) return false;
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') {
+      cachedStreamingVal = false;
+      return false;
+    }
+    if (typeof cancelBtn.getClientRects === 'function' && cancelBtn.getClientRects().length === 0 && cancelBtn.offsetParent === null) {
+      cachedStreamingVal = false;
+      return false;
+    }
+    cachedStreamingVal = true;
     return true;
   }
 
@@ -4321,59 +4748,72 @@
   document.addEventListener('scroll', onScroll, { passive: true, capture: true });
 
   // =========================================================================
-  // Throttled Structural Sync + Mutation Interception
+  // Throttled Structural Sync + Surgical Mutation Interception
   // =========================================================================
   let rafId = null;
   let timerId = null;
   let lastRun = 0;
+  let pendingForceSync = false;
 
-  function scheduleSync() {
+  function scheduleSync(forceAll = false) {
+    if (forceAll) pendingForceSync = true;
     if (rafId || timerId) return;
     const elapsed = performance.now() - lastRun;
-    const delay = elapsed < 24 ? 24 - elapsed : 0;
+    const minInterval = isActivelyStreaming() ? 75 : 100;
+    const delay = elapsed < minInterval ? minInterval - elapsed : 0;
     const run = () => {
       timerId = null;
       rafId = requestAnimationFrame(() => {
         rafId = null;
         lastRun = performance.now();
-        try { syncAll(); } catch (err) { console.warn('[AgyLoom] sync error:', err); }
+        const doForce = pendingForceSync;
+        pendingForceSync = false;
+        try { syncAll(doForce); } catch (err) { console.warn('[AgyLoom] sync error:', err); }
       });
     };
     if (delay > 0) timerId = setTimeout(run, delay);
     else run();
   }
 
-  const observer = new MutationObserver((mutations) => {
-    if (isApplyingOwnWrite) return;
-
-    if (!loomEnabled) {
-      return;
+  function isNodeRelevantToChat(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (node.hasAttribute?.('data-agyloom-owned')) return false;
+    const tid = node.getAttribute?.('data-testid');
+    if (tid === 'agent-response' || tid === 'user-message' || tid === 'input-cancel-button' || tid === 'autoscroll-viewport' || tid === 'step-plan') {
+      return true;
     }
+    return Boolean(node.querySelector?.('[data-testid="agent-response"], [data-testid="user-message"], [data-testid="input-cancel-button"]'));
+  }
 
-    if (location.href !== lastUrl) {
+  const observer = new MutationObserver((mutations) => {
+    if (isApplyingOwnWrite || !loomEnabled) return;
+
+    const urlChanged = location.href !== lastUrl;
+    if (urlChanged) {
       lastUrl = location.href;
       flushAllBufferedText();
       lastUserMsgCount = document.querySelectorAll('[data-testid="user-message"]').length;
-    } else {
-      const curUserMsgCount = document.querySelectorAll('[data-testid="user-message"]').length;
-      if (curUserMsgCount > lastUserMsgCount) {
-        lastUserMsgCount = curUserMsgCount;
-        triggerSendScrollBypass();
-      }
+      scheduleSync(true);
     }
 
     const canBufferStream = loomConfig.smoothStream && (performance.now() - mountedAt > 350) && isActivelyStreaming();
     let needsStructuralSync = false;
+    let sawGlobalChatChange = false;
     const addedCandidates = [];
+    const mutatedResps = new Set();
 
     for (let i = 0; i < mutations.length; i++) {
       const m = mutations[i];
       const targetEl = m.target?.nodeType === 1 ? m.target : m.target?.parentElement;
-      if (targetEl && (targetEl.hasAttribute?.('data-agyloom-owned') || targetEl.closest?.('[data-agyloom-owned="1"]'))) {
+      if (!targetEl) continue;
+      if (targetEl.hasAttribute?.('data-agyloom-owned') || targetEl.closest?.('[data-agyloom-owned="1"]')) {
         continue;
       }
 
+      const respAnc = targetEl.closest?.('[data-testid="agent-response"]');
+
       if (m.type === 'characterData') {
+        if (!respAnc) continue;
         if (canBufferStream && isEligibleReplyContainer(m.target)) {
           const newVal = m.target.nodeValue || '';
           const oldVal = m.oldValue || '';
@@ -4382,31 +4822,93 @@
           if (existing || newVal.length > oldVal.length + 1) {
             enqueueTextNode(m.target, newVal, existing ? existing.shown : oldVal.length, false);
           }
-        } else if (targetEl?.closest?.('[data-testid="agent-response"]')) {
+        } else {
+          mutatedResps.add(respAnc);
           needsStructuralSync = true;
         }
         continue;
       }
 
-      needsStructuralSync = true;
-
-      if (m.type === 'childList' && canBufferStream && m.addedNodes.length > 0) {
-        for (const added of m.addedNodes) {
-          addedCandidates.push(added);
+      if (m.type === 'attributes') {
+        const tid = targetEl.getAttribute?.('data-testid');
+        if (tid === 'input-cancel-button') {
+          cachedStreamingTs = 0;
+          sawGlobalChatChange = true;
+          needsStructuralSync = true;
+          continue;
         }
+        if (!respAnc) continue;
+        if (m.attributeName === 'aria-expanded' || m.attributeName === 'data-status' || m.attributeName === 'data-ag-sp-running' || tid === 'step-plan' || tid === 'step-plan-item') {
+          mutatedResps.add(respAnc);
+          needsStructuralSync = true;
+        }
+        continue;
+      }
+
+      // childList
+      if (respAnc) {
+        mutatedResps.add(respAnc);
+        needsStructuralSync = true;
+        if (canBufferStream && m.addedNodes.length > 0) {
+          for (let j = 0; j < m.addedNodes.length; j++) {
+            addedCandidates.push(m.addedNodes[j]);
+          }
+        }
+        continue;
+      }
+
+      // Outside an existing agent-response: only care if a response/user-message/cancel-button was added or removed
+      let relevantOutside = false;
+      for (let j = 0; j < m.addedNodes.length; j++) {
+        if (isNodeRelevantToChat(m.addedNodes[j])) {
+          relevantOutside = true;
+          break;
+        }
+      }
+      if (!relevantOutside) {
+        for (let j = 0; j < m.removedNodes.length; j++) {
+          if (isNodeRelevantToChat(m.removedNodes[j])) {
+            relevantOutside = true;
+            break;
+          }
+        }
+      }
+      if (relevantOutside) {
+        cachedStreamingTs = 0;
+        cachedCancelBtn = null;
+        sawGlobalChatChange = true;
+        needsStructuralSync = true;
       }
     }
 
+    if (sawGlobalChatChange && !urlChanged) {
+      const curUserMsgCount = document.querySelectorAll('[data-testid="user-message"]').length;
+      if (curUserMsgCount > lastUserMsgCount) {
+        lastUserMsgCount = curUserMsgCount;
+        triggerSendScrollBypass();
+      }
+    }
+
+    if (mutatedResps.size > 0) {
+      for (const r of mutatedResps) dirtyResponses.add(r);
+    }
+
     if (needsStructuralSync) {
-      // Update native-hidden attributes BEFORE checking reply eligibility so replies added inside an existing step are unhidden first
-      document.querySelectorAll('[data-testid="agent-response"][data-agyloom-replaced-turn="1"]').forEach((el) => markNativeHidden(el));
-      scheduleSync();
+      // Only update native-hidden synchronously on the mutated response when smoothStream is actively enqueueing added nodes
+      if (canBufferStream && addedCandidates.length > 0 && mutatedResps.size > 0) {
+        for (const r of mutatedResps) {
+          if (r.getAttribute('data-agyloom-replaced-turn') === '1') {
+            markNativeHidden(r);
+          }
+        }
+      }
+      scheduleSync(sawGlobalChatChange);
     }
 
     if (addedCandidates.length > 0) {
-      for (const added of addedCandidates) {
-        if (isEligibleReplyContainer(added)) {
-          enqueueAddedSubtree(added);
+      for (let i = 0; i < addedCandidates.length; i++) {
+        if (isEligibleReplyContainer(addedCandidates[i])) {
+          enqueueAddedSubtree(addedCandidates[i]);
         }
       }
     }
@@ -4418,37 +4920,74 @@
     characterData: true,
     characterDataOldValue: true,
     attributes: true,
-    attributeFilter: ['aria-expanded', 'class', 'data-theme', 'style']
+    attributeFilter: ['aria-expanded', 'class', 'data-status', 'data-ag-sp-running']
   });
+
+  const themeObserver = new MutationObserver(() => {
+    themeDirty = true;
+    syncTheme(true);
+  });
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class', 'data-theme']
+  });
+  if (document.body) {
+    themeObserver.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['class', 'data-theme']
+    });
+  }
+  const colorSchemeMedia = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : null;
+  const onColorSchemeChange = () => {
+    themeDirty = true;
+    syncTheme(true);
+  };
+  if (colorSchemeMedia?.addEventListener) {
+    colorSchemeMedia.addEventListener('change', onColorSchemeChange);
+  }
 
   let lastIdleSync = 0;
   const intervalId = setInterval(() => {
     const now = performance.now();
     if (!loomEnabled) {
-      if (now - lastIdleSync >= 2400) {
+      if (now - lastIdleSync >= 10000) {
         lastIdleSync = now;
-        syncTheme();
+        syncTheme(false);
+      }
+      return;
+    }
+    const lastResp = getLastAgentResponse();
+    if (!lastResp) {
+      if (location.href !== lastUrl) {
+        lastUrl = location.href;
+        scheduleSync(true);
       }
       return;
     }
     const hasRunningUi = Boolean(
       document.querySelector('.agyloom-task-banner[data-running="1"], .agyloom-tool-item[data-running="1"], [data-testid="status-loading-spinner"]')
     );
-    const lastTrajRunning = Boolean(getTrajectoryMetaForResponse(getLastAgentResponse())?.isRunning);
-    if (isActivelyStreaming() || hasRunningUi || lastTrajRunning || now - lastIdleSync >= 2400) {
+    const lastTrajRunning = Boolean(getTrajectoryMetaForResponse(lastResp)?.isRunning);
+    if (isActivelyStreaming() || hasRunningUi || lastTrajRunning) {
       lastIdleSync = now;
-      scheduleSync();
+      dirtyResponses.add(lastResp);
+      scheduleSync(false);
+    } else if (now - lastIdleSync >= 5000) {
+      lastIdleSync = now;
+      scheduleSync(false);
     }
-  }, 300);
-  const onDomReady = () => scheduleSync();
+  }, 1000);
+  const onDomReady = () => scheduleSync(true);
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', onDomReady, { once: true });
   }
-  scheduleSync();
+  scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.2.30-a',
-    sync: syncAll,
+    version: '0.2.31-a',
+    sync: () => syncAll(false),
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
     setEnabled: setLoomEnabled,
@@ -4459,6 +4998,14 @@
     destroy(opts = {}) {
       saveScrollSnapshot();
       observer.disconnect();
+      themeObserver.disconnect();
+      if (sharedBodyResizeObserver) {
+        sharedBodyResizeObserver.disconnect();
+        observedChainBodies.clear();
+      }
+      if (colorSchemeMedia?.removeEventListener) {
+        colorSchemeMedia.removeEventListener('change', onColorSchemeChange);
+      }
       clearInterval(intervalId);
       document.removeEventListener('DOMContentLoaded', onDomReady);
       document.removeEventListener('wheel', onWheel, { capture: true });
@@ -4470,6 +5017,12 @@
       document.removeEventListener('scroll', onScroll, { capture: true });
       if (rafId) cancelAnimationFrame(rafId);
       if (timerId) clearTimeout(timerId);
+      if (proseScrollRafId) cancelAnimationFrame(proseScrollRafId);
+      if (stickBottomRafId) cancelAnimationFrame(stickBottomRafId);
+      pendingProseScrollChecks.clear();
+      dirtyResponses.clear();
+      cachedCancelBtn = null;
+      cachedSnapshot = null;
 
       flushAllBufferedText();
 

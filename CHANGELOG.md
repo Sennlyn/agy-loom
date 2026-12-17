@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.31-a] - 2026-12-17
+
+### Performance
+
+- Replaced O(N²) full-DOM rebuilds in `renderThinkingProse` with incremental paragraph-boundary rendering (`DocumentFragment` + trailing-tail diffing) and batched rAF scroll checks, cutting 77k-char thinking streaming sync latency from ~34.5ms to ~0.6ms (55x speedup) while keeping smooth streaming at ~60fps.
+- Added lazy on-demand DOM construction for collapsed turns (`!ts.expanded`), collapsed thinking phases (`!isOpen`), and closed tool detail cards (`.agyloom-tool-card` + deferred MCP protobuf/JSON formatting), cutting collapsed-history DOM size by >90% while expanding and locating Skill/MCP targets instantaneously.
+- Added WeakMap step parsing cache (`parsedStepCache`), O(1) dirty-tracking skip paths for unchanged historical turns and finished phases, cheap plan/reply fingerprints (removing per-tick `innerHTML` serialization and dead DOM walks), and O(1) tail-only `extractLatestThinkTopic`.
+- Eliminated forced synchronous reflows and layout thrashing: cached `syncTheme()` with a dedicated root-only theme observer, cached `isActivelyStreaming()` visibility checks with instant cancel-button invalidation, replaced per-chain leaked `ResizeObserver`s with a single shared inline-width observer + FastDOM read-then-write `balanceTreeUnits`, and deferred viewport stick-to-bottom reads out of `syncAll`.
+- Rewrote `MutationObserver` to ignore unrelated mutations outside `[data-testid="agent-response"]`, dropped `style` attribute observation and the synchronous all-turn `markNativeHidden` storm, increased sync/heartbeat intervals, and added bounded LRU pruning for global state maps.
+- Removed all CSS `:has()` selectors (including the 14-clause nested `:not(:has(...))` rule) and `backdrop-filter: blur(8px)` GPU readbacks in `agy-loom.css`, added `contain: layout style` isolation, and paused sidecar panel polling while hidden with cached `getSnapshot()`.
+
 ## [0.2.30-a] - 2026-12-17
 
 ### Fixed
