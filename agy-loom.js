@@ -2679,7 +2679,9 @@
             persistTurnPlanCollapsed(ts, !ts.planCollapsed);
             pinnedPlanSlot.setAttribute('data-plan-open', ts.planCollapsed ? '0' : '1');
             planToggle.setAttribute('aria-expanded', ts.planCollapsed ? 'false' : 'true');
+            planToggle.title = ts.planCollapsed ? 'Click to expand step plan' : 'Click to collapse step plan';
           });
+          planToggle.title = 'Click to collapse step plan';
 
           planBody = document.createElement('div');
           planBody.className = 'agyloom-pinned-plan-body';
@@ -2692,6 +2694,7 @@
         const planOpen = !ts.planCollapsed;
         pinnedPlanSlot.setAttribute('data-plan-open', planOpen ? '1' : '0');
         planToggle.setAttribute('aria-expanded', planOpen ? 'true' : 'false');
+        planToggle.title = planOpen ? 'Click to collapse step plan' : 'Click to expand step plan';
         planToggle.setAttribute('data-running', hasRunningPlan ? '1' : '0');
         planToggle.setAttribute('data-done', allStepsDone ? '1' : '0');
 
@@ -3293,7 +3296,7 @@
 
     return {
       injected: true,
-      version: '0.2.28-a',
+      version: '0.2.29-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4115,7 +4118,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.28-a',
+    version: '0.2.29-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,

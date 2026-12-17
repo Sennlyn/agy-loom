@@ -251,11 +251,12 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   gap: 7px;
   width: 100%;
   min-width: 0;
-  padding: 3px 6px;
+  min-height: 28px;
+  padding: 3px 8px;
   margin: 0;
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, var(--agyloom-line) 80%, transparent);
   border-radius: 7px;
-  background: transparent;
+  background: color-mix(in srgb, var(--agyloom-card-head) 55%, transparent);
   color: var(--agyloom-muted);
   font-size: 12px;
   font-weight: 500;
@@ -268,12 +269,17 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 
 .agyloom-plan-toggle:hover {
   background: var(--agyloom-row-hover);
+  border-color: color-mix(in srgb, var(--agyloom-ink) 22%, var(--agyloom-line));
   color: var(--agyloom-ink);
 }
 
 .agyloom-pinned-plan-slot[data-plan-open="0"] > .agyloom-plan-toggle {
   background: color-mix(in srgb, var(--agyloom-card-head) 78%, transparent);
   border-color: var(--agyloom-card-border);
+}
+
+.agyloom-pinned-plan-slot[data-plan-open="0"] {
+  padding-bottom: 2px;
 }
 
 .agyloom-plan-dot {

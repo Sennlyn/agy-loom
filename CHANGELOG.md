@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.29-a] - 2026-12-17
+
+### Changed
+
+- Polished the collapsible top pinned step-plan toggle (`.agyloom-plan-toggle`): clearer visible pill border/background (`min-height: 28px`), hover highlight, dynamic `title` tooltip, and compact collapsed padding so the step-plan clearly collapses to a single top bar inside `.agyloom-sticky-dock`.
+
 ## [0.2.28-a] - 2026-12-17
 
 ### Added
