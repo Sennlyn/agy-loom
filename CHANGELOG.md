@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.32-a] - 2026-12-17
+
+### Fixed
+
+- Fixed enhanced-mode body text (especially Markdown tables, links, and formatting) diverging from Antigravity's native rendering:
+  - Fixed `isInsideCollapsibleBody()` walking up past `[data-step-list="true"]` into the chat's `.overflow-y-auto` viewport (`[data-testid="autoscroll-viewport"]`), which falsely marked every native reply node as inside a collapsible body and caused AgyLoom to hide the real native reply and fall back to its simplified Markdown renderer.
+  - Fixed `isReplyFullyVisible()` comparing raw Markdown (including table pipes `|` and link URLs) against rendered `textContent`, and fixed stale `data-agyloom-native-hidden` marks locking native final replies hidden.
+  - Updated intermediate reply cloning to also match native Antigravity reply nodes structured as `<div class="px-2 py-1" data-step-index="...">` containing `[data-markdown-root]` (without `[data-testid="planner-response-text"]`), preserving native tables, prose classes, and spacing identically; also added GFM table and `<hr>` support to the unmounted fallback renderer.
+
+### Changed
+
+- Changed thinking-chain tool lists (`.agyloom-phase-children`) to always display strictly one tool per row (removed the 2-column / 3-column `@container` grid layout), keeping a clean single-column vertical tree with orthogonal stem and leaf ticks.
+
 ## [0.2.31-a] - 2026-12-17
 
 ### Performance

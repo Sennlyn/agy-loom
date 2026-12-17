@@ -1254,7 +1254,7 @@
     contents.className = 'contents';
     const mdRoot = document.createElement('div');
     mdRoot.setAttribute('data-markdown-root', '');
-    mdRoot.className = 'text-base leading-relaxed select-text flex flex-col [&:not(.gap-2)>p+p]:mt-2 [&_strong]:font-semibold [&_b]:font-semibold [&_code:not(pre>code)]:bg-muted [&_code:not(pre>code)]:text-code [&_code:not(pre>code)]:rounded [&_code:not(pre>code)]:px-1 [&_code:not(pre>code)]:py-0.5 [&_code:not(pre>code)]:text-[0.9em]';
+    mdRoot.className = 'text-base leading-relaxed select-text flex flex-col [&:not(.gap-2)>p+p]:mt-2 [&_strong]:font-semibold [&_b]:font-semibold [&_code:not(pre>code)]:bg-muted [&_code:not(pre>code)]:text-code [&_code:not(pre>code)]:rounded [&_code:not(pre>code)]:px-1 [&_code:not(pre>code)]:py-0.5 [&_code:not(pre>code)]:text-[0.9em] [&_h1]:text-2xl [&_h2]:text-xl [&_h3]:text-lg [&_h4]:text-base [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-medium [&_h4]:font-medium [&_h1]:!mb-2 [&_h1]:!mt-6 [&_h2]:!mb-2 [&_h2]:!mt-6 [&_h3]:!mb-1 [&_h3]:!mt-3 [&_h4]:!mb-1 [&_h4]:!mt-3 [&_ul]:my-2 [&_ol]:my-2 [&_ul]:ps-10 [&_ol]:ps-10 [&>ul:not(.contains-task-list)]:!ps-4 [&>ol:not(.contains-task-list)]:!ps-4 [&_ul]:list-disc [&_ol]:list-decimal md-divider-spacing break-words gap-2';
 
     const lines = String(markdownText || '').replace(/\r\n/g, '\n').split('\n');
     let paraLines = [];
@@ -1281,7 +1281,14 @@
       }
     };
 
-    for (const line of lines) {
+    const splitTableRow = (rowLine) => {
+      const inner = rowLine.trim().replace(/^\|/, '').replace(/\|$/, '');
+      return inner.split('|').map(c => c.trim());
+    };
+    const isTableSep = (rowLine) => /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(rowLine || '');
+
+    for (let liIdx = 0; liIdx < lines.length; liIdx++) {
+      const line = lines[liIdx];
       if (/^```/.test(line.trim())) {
         flushPara();
         flushList();
@@ -1311,6 +1318,55 @@
         continue;
       }
 
+      // GFM pipe table
+      if (trimmed.includes('|') && liIdx + 1 < lines.length && isTableSep(lines[liIdx + 1])) {
+        flushPara();
+        flushList();
+        const headers = splitTableRow(trimmed);
+        const tableWrap = document.createElement('div');
+        tableWrap.className = 'overflow-x-auto my-2';
+        const table = document.createElement('table');
+        table.className = 'w-full border-collapse text-sm';
+        const thead = document.createElement('thead');
+        const trHead = document.createElement('tr');
+        for (const hCell of headers) {
+          const th = document.createElement('th');
+          th.className = 'border-b border-border px-3 py-1.5 text-left font-semibold';
+          appendInlineMarkdown(th, hCell);
+          trHead.appendChild(th);
+        }
+        thead.appendChild(trHead);
+        table.appendChild(thead);
+        const tbody = document.createElement('tbody');
+        liIdx += 2;
+        while (liIdx < lines.length && lines[liIdx].trim() && lines[liIdx].includes('|')) {
+          const cells = splitTableRow(lines[liIdx]);
+          const tr = document.createElement('tr');
+          for (let ci = 0; ci < Math.max(headers.length, cells.length); ci++) {
+            const td = document.createElement('td');
+            td.className = 'border-b border-border/60 px-3 py-1.5';
+            appendInlineMarkdown(td, cells[ci] || '');
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+          liIdx++;
+        }
+        liIdx--;
+        table.appendChild(tbody);
+        tableWrap.appendChild(table);
+        mdRoot.appendChild(tableWrap);
+        continue;
+      }
+
+      if (/^(?:---|\*\*\*|___)\s*$/.test(trimmed)) {
+        flushPara();
+        flushList();
+        const hr = document.createElement('hr');
+        hr.className = 'my-3 border-border';
+        mdRoot.appendChild(hr);
+        continue;
+      }
+
       const ulMatch = trimmed.match(/^[-*]\s+(.+)$/);
       const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
       if (ulMatch || olMatch) {
@@ -1319,7 +1375,6 @@
         if (!listEl || listTag !== tag) {
           flushList();
           listEl = document.createElement(tag);
-          listEl.className = tag === 'ul' ? 'my-1.5 list-disc pl-5 space-y-1' : 'my-1.5 list-decimal pl-5 space-y-1';
           listTag = tag;
         }
         const li = document.createElement('li');
@@ -1332,8 +1387,7 @@
       const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
       if (hMatch) {
         flushPara();
-        const h = document.createElement(hMatch[1].length <= 2 ? 'h3' : 'h4');
-        h.className = 'mt-2 mb-1 font-semibold';
+        const h = document.createElement(`h${Math.min(4, hMatch[1].length)}`);
         appendInlineMarkdown(h, hMatch[2]);
         mdRoot.appendChild(h);
         continue;
@@ -1974,10 +2028,22 @@
       return true;
     }
     const scrollBox = el.closest('.overflow-y-auto');
-    if (scrollBox) {
-      const parent = scrollBox.parentElement;
-      if (parent && parent.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]')) {
-        return true;
+    if (
+      scrollBox &&
+      scrollBox.getAttribute('data-testid') !== 'autoscroll-viewport' &&
+      scrollBox.getAttribute('data-step-list') !== 'true'
+    ) {
+      const stepList = scrollBox.closest('[data-step-list="true"]');
+      if (stepList && scrollBox !== stepList) {
+        const parent = scrollBox.parentElement;
+        if (
+          parent &&
+          parent !== stepList &&
+          stepList.contains(parent) &&
+          parent.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]')
+        ) {
+          return true;
+        }
       }
     }
     return false;
@@ -3082,18 +3148,44 @@
     // Two-stage pending mechanism to prevent final reply being prematurely hidden when streaming ends
     const prevHiddenSet = (respEl.__agyloomHideOpts && respEl.__agyloomHideOpts.hiddenReplySteps instanceof Set) ? respEl.__agyloomHideOpts.hiddenReplySteps : null;
     const { pending: pendingReplySteps } = resolveTwoStagePending(prevHiddenSet, hiddenReplySteps, model);
+    const stripMarkdownToPlain = (md) => String(md || '')
+      .replace(/```[^\n]*\n?/g, '')
+      .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+      .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*$/gm, '')
+      .replace(/\|/g, '')
+      .replace(/[*`#_~>\[\]\-\\]/g, '')
+      .replace(/\s+/g, '')
+      .trim();
     const isReplyFullyVisible = (node, seg) => {
-      if (!node || !seg) return false;
-      const fullText = (seg.replyText || "").replace(/\s+/g, "").trim();
-      if (!fullText) return false;
-      const normalized = fullText.replace(/[*`#\-\s>\[\]]/g, "");
-      if (!normalized) return false;
-      for (const pr of node.querySelectorAll('[data-testid="planner-response-text"], [data-markdown-root]')) {
-        if (pr.closest('[data-agyloom-native-hidden="1"]')) continue;
+      if (!node || !seg || !node.isConnected) return false;
+      if (isInsideCollapsibleBody(node)) return false;
+      const expectedPlain = stripMarkdownToPlain(seg.replyText);
+      if (!expectedPlain) return false;
+      const exactStepMatch = Boolean(
+        seg.responseStepIndex !== null &&
+        seg.responseStepIndex !== undefined &&
+        (node.getAttribute('data-step-index') === String(seg.responseStepIndex) ||
+          node.querySelector(`[data-step-index="${CSS.escape(String(seg.responseStepIndex))}"]`))
+      );
+      const targets = node.querySelectorAll('[data-testid="planner-response-text"], [data-markdown-root]');
+      const candidates = targets.length > 0 ? targets : [node];
+      for (const pr of candidates) {
+        if (isInsideCollapsibleBody(pr)) continue;
+        // Ignore our own stale data-agyloom-native-hidden on node itself (we will unhide it immediately when keeping native)
+        const hiddenAnc = pr.closest('[data-agyloom-native-hidden="1"]');
+        if (hiddenAnc && hiddenAnc !== node && !node.contains(hiddenAnc)) continue;
         if (pr.getAttribute('data-agyloom-reveal') === 'pending') continue;
         if (pr.querySelector('[data-agyloom-reveal="pending"]')) continue;
-        const txt = (pr.textContent || "").replace(/\s+/g, "").replace(/[*`#\-\s>\[\]]/g, "");
-        if (txt && txt.includes(normalized)) return true;
+        const renderedPlain = stripMarkdownToPlain(pr.textContent || '');
+        if (!renderedPlain) continue;
+        // Exact step-index native node with real rendered text is always the genuine Antigravity reply
+        if (exactStepMatch && renderedPlain.length >= Math.min(12, expectedPlain.length)) {
+          return true;
+        }
+        const anchor = expectedPlain.slice(0, Math.min(18, expectedPlain.length));
+        if (renderedPlain.includes(anchor) && renderedPlain.length >= Math.floor(expectedPlain.length * 0.45)) {
+          return true;
+        }
       }
       return false;
     };
@@ -3101,6 +3193,13 @@
 
     const shouldKeepNative = Boolean(nativeKeptNode && (turnIsRunning || replyVisibleNow || finalReplyHasFollowingTools));
     if (shouldKeepNative && nativeKeptNode) {
+      // Immediately clear any stale AgyLoom hidden marks on the kept native final reply
+      if (nativeKeptNode.hasAttribute('data-agyloom-native-hidden')) {
+        nativeKeptNode.removeAttribute('data-agyloom-native-hidden');
+      }
+      nativeKeptNode.querySelectorAll('[data-agyloom-native-hidden="1"]').forEach((el) => {
+        if (!isInsideCollapsibleBody(el)) el.removeAttribute('data-agyloom-native-hidden');
+      });
       if (!turnIsRunning && replyVisibleNow && nativeKeptReplySeg) {
         pendingReplySteps.delete(String(nativeKeptReplySeg.responseStepIndex));
       }
@@ -3609,10 +3708,14 @@
           replyEl.setAttribute('data-agyloom-owned', '1');
           replyEl.setAttribute('data-agyloom-seg-id', segId);
         }
-        const nativeSelector = seg.responseStepIndex !== null && seg.responseStepIndex !== undefined
-          ? `[data-step-index="${CSS.escape(String(seg.responseStepIndex))}"] [data-testid="planner-response-text"]`
-          : '';
-        const nativeReply = nativeSelector ? stepList.querySelector(nativeSelector) : null;
+        let nativeReply = null;
+        if (seg.responseStepIndex !== null && seg.responseStepIndex !== undefined) {
+          const stepNode = stepList.querySelector(`[data-step-index="${CSS.escape(String(seg.responseStepIndex))}"]`);
+          if (stepNode && !isInsideCollapsibleBody(stepNode)) {
+            nativeReply = stepNode.querySelector('[data-testid="planner-response-text"]') ||
+              (stepNode.querySelector('[data-markdown-root]') ? stepNode : null);
+          }
+        }
         const nativeTxt = nativeReply ? (nativeReply.textContent || '').trim() : '';
         const hasNativeRendered = Boolean(nativeReply && nativeTxt.length > 0);
 
@@ -3624,6 +3727,7 @@
             clone.removeAttribute('data-testid');
             clone.removeAttribute('data-step-index');
             clone.removeAttribute('data-agyloom-native-hidden');
+            clone.querySelectorAll('[data-agyloom-native-hidden]').forEach(n => n.removeAttribute('data-agyloom-native-hidden'));
             clone.setAttribute('data-agyloom-owned', '1');
             clone.classList.add('agyloom-reply-native');
             replyEl.replaceChildren(clone);
@@ -3899,7 +4003,7 @@
 
     cachedSnapshot = {
       injected: true,
-      version: '0.2.31-a',
+      version: '0.2.32-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4986,7 +5090,7 @@
   scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.2.31-a',
+    version: '0.2.32-a',
     sync: () => syncAll(false),
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
