@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.30-a] - 2026-12-17
+
+### Fixed
+
+- Fixed body text occasionally disappearing after thinking finished: the final native reply could stay hidden (`data-agyloom-native-hidden`, stale reveal `pending`, or collapsed ancestor) while `renderTurnTimeline` still assumed it was visibly rendered and skipped the standalone fallback. Now the native reply is only kept when it is actually fully visible (with a durable text fallback), otherwise it is re-rendered as a `.agyloom-standalone-reply` block, so a finished turn always shows its final reply.
+- Hardened the streaming reveal pipeline: `isActivelyStreaming()` now ignores a disabled/transparent cancel button; pending reveal blocks stuck on hidden or collapsed text nodes are released by `pruneTextQueueAndReleasePending()`, `streamTick`, and `enqueueTextNode` early-return paths instead of staying `display: none`.
+- `markNativeHidden` now clears stale `data-agyloom-native-hidden` marks from reply text/markdown nodes that are no longer intermediate replies (and un-hides preserved steps), preventing previously hidden replies from being permanently suppressed after re-renders.
+- Reply markdown inside a collapsed `thinking-collapsible`/`overflow-y-auto` body is now correctly treated as tool/thinking content (not a final reply), so it can no longer mask the real final reply detection.
 ## [0.2.29-a] - 2026-12-17
 
 ### Changed

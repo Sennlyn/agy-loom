@@ -514,6 +514,10 @@
               pushSteps(mp.planSteps);
               break;
             }
+            if (mp.segment && Array.isArray(mp.segment.steps) && mp.segment.steps.length > 0) {
+              pushSteps(mp.segment.steps);
+              break;
+            }
             if (mp.step && typeof mp.step === 'object' && mp.step.step) {
               pushSteps([mp.step]);
               break;
@@ -1711,15 +1715,34 @@
     }
   }
 
-  function isMarkdownInsideThinkingOrTools(md, scopeRoot) {
-    if (md.closest('[data-testid="thinking-collapsible-content"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="ask-question-entry-readonly"]')) {
+  function isInsideCollapsibleBody(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.closest('[data-testid="thinking-collapsible-content"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="ask-question-entry-readonly"]')) {
       return true;
     }
+    const scrollBox = el.closest('.overflow-y-auto');
+    if (scrollBox) {
+      const parent = scrollBox.parentElement;
+      if (parent && parent.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isMarkdownInsideThinkingOrTools(md, scopeRoot) {
+    if (!md) return false;
+    if (isInsideCollapsibleBody(md)) return true;
+    if (md.closest('[data-testid="planner-response-text"]')) return false;
     let cur = md.parentElement;
     while (cur && (!scopeRoot || cur === scopeRoot || scopeRoot.contains(cur))) {
-      if (cur.classList?.contains('relative') && cur.querySelector('[data-testid="thinking-collapsible-trigger"]')) {
-        if (!cur.querySelector('[data-testid="planner-response-text"]')) {
-          return true;
+      if (cur.classList?.contains('relative')) {
+        const trig = cur.querySelector('[data-testid="thinking-collapsible-trigger"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]');
+        if (trig) {
+          const body = cur.querySelector('.overflow-y-auto, [data-testid="thinking-collapsible-content"]');
+          if (body && body.contains(md)) {
+            return true;
+          }
         }
       }
       if (cur.hasAttribute?.('data-step-index')) break;
@@ -1738,18 +1761,28 @@
 
   function containsFinalReply(el, hiddenSteps = null) {
     if (!el || el.nodeType !== 1) return false;
+    const checkPr = (pr) => {
+      if (!pr || isStepHiddenReply(pr, hiddenSteps)) return false;
+      if (isMarkdownInsideThinkingOrTools(pr, el)) return false;
+      return true;
+    };
+    if (el.matches('[data-testid="planner-response-text"]') && checkPr(el)) return true;
     const prNodes = el.querySelectorAll('[data-testid="planner-response-text"]');
     for (const pr of prNodes) {
-      if (isStepHiddenReply(pr, hiddenSteps)) continue;
-      return true;
+      if (checkPr(pr)) return true;
     }
+    const checkMd = (md) => {
+      if (!md) return false;
+      const prAnc = md.closest('[data-testid="planner-response-text"]');
+      if (prAnc && checkPr(prAnc)) return true;
+      if (isStepHiddenReply(md, hiddenSteps)) return false;
+      if (isMarkdownInsideThinkingOrTools(md, el)) return false;
+      return true;
+    };
+    if (el.matches('[data-markdown-root]') && checkMd(el)) return true;
     const mds = el.querySelectorAll('[data-markdown-root]');
     for (const md of mds) {
-      if (md.closest('[data-testid="planner-response-text"]') && isStepHiddenReply(md, hiddenSteps)) continue;
-      if (isStepHiddenReply(md, hiddenSteps) && !el.querySelector('[data-step-index]:not([data-agyloom-native-hidden="1"])')) continue;
-      if (!isMarkdownInsideThinkingOrTools(md, el)) {
-        return true;
-      }
+      if (checkMd(md)) return true;
     }
     return false;
   }
@@ -1813,10 +1846,34 @@
     const resolvedOpts = opts || respEl.__agyloomHideOpts || {};
     if (opts) respEl.__agyloomHideOpts = opts;
     const hiddenSteps = resolvedOpts.hiddenReplySteps instanceof Set ? resolvedOpts.hiddenReplySteps : null;
+    const pendingSteps = resolvedOpts.pendingReplySteps instanceof Set ? resolvedOpts.pendingReplySteps : null;
+    const hiddenNativeNodes = resolvedOpts.hiddenNativeNodes instanceof Set ? resolvedOpts.hiddenNativeNodes : null;
     const hideStepPlan = Boolean(resolvedOpts.hideStepPlan);
 
     const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
     if (!stepList) return;
+
+    // Clear stale native-hidden marks on reply text/markdown nodes that are no longer hidden or in collapsible bodies
+    stepList.querySelectorAll('[data-agyloom-native-hidden="1"]').forEach((node) => {
+      if (node.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-content"]')) return;
+      if (isInsideCollapsibleBody(node)) return;
+      const stepEl = node.closest('[data-step-index]');
+      const idx = stepEl?.getAttribute('data-step-index');
+      if (hiddenSteps && idx && hiddenSteps.has(String(idx)) && !(pendingSteps && pendingSteps.has(String(idx)))) return;
+      if (node.matches('[data-testid="planner-response-text"], [data-markdown-root]')) {
+        node.removeAttribute('data-agyloom-native-hidden');
+      }
+    });
+
+    // Ensure non-hidden steps that contain preserved reply content are not themselves hidden
+    stepList.querySelectorAll('[data-step-index]').forEach((stepNode) => {
+      const idx = stepNode.getAttribute('data-step-index');
+      if (hiddenSteps && idx && hiddenSteps.has(String(idx)) && !(pendingSteps && pendingSteps.has(String(idx)))) return;
+      if (isInsideCollapsibleBody(stepNode)) return;
+      if (stepNode.hasAttribute('data-agyloom-native-hidden') && containsFinalReply(stepNode, hiddenSteps)) {
+        stepNode.removeAttribute('data-agyloom-native-hidden');
+      }
+    });
 
     // Explicitly hide native step-plan & chip inside stepList when pinned in top dock
     if (hideStepPlan) {
@@ -1830,6 +1887,7 @@
       stepList.querySelectorAll('[data-step-index]').forEach((stepNode) => {
         const idx = stepNode.getAttribute('data-step-index');
         if (!idx || !hiddenSteps.has(String(idx))) return;
+        if (pendingSteps && pendingSteps.has(String(idx))) return;
         const pr = stepNode.querySelector('[data-testid="planner-response-text"]') || stepNode;
         if (!containsInteractivePrompt(pr)) {
           pr.setAttribute('data-agyloom-native-hidden', '1');
@@ -1839,6 +1897,14 @@
 
     for (const child of stepList.children) {
       if (child.hasAttribute('data-agyloom-owned')) continue;
+      const isForcedHidden = Boolean(
+        hiddenNativeNodes &&
+        (hiddenNativeNodes.has(child) || Array.from(hiddenNativeNodes).some((n) => n && child.contains(n)))
+      );
+      if (isForcedHidden) {
+        child.setAttribute('data-agyloom-native-hidden', '1');
+        continue;
+      }
       const hasCollapsible = Boolean(
         child.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]')
       );
@@ -1855,28 +1921,46 @@
           const tid = sub.getAttribute('data-testid');
           if (tid === 'thinking-collapsible-content') {
             const box = sub.closest('.overflow-y-auto') || sub.closest('.relative');
-            const hideBox = (box && box !== child && child.contains(box) && !containsPreservedNative(box, resolvedOpts)) ? box : sub;
-            if (hideBox && !containsPreservedNative(hideBox, resolvedOpts)) {
-              hideBox.setAttribute('data-agyloom-native-hidden', '1');
+            if (box && box !== child && child.contains(box) && containsPreservedNative(box, resolvedOpts)) {
+              box.removeAttribute('data-agyloom-native-hidden');
+              if (!containsPreservedNative(sub, resolvedOpts)) {
+                sub.setAttribute('data-agyloom-native-hidden', '1');
+              }
+            } else {
+              const hideBox = (box && box !== child && child.contains(box)) ? box : sub;
+              if (hideBox && !containsPreservedNative(hideBox, resolvedOpts)) {
+                hideBox.setAttribute('data-agyloom-native-hidden', '1');
+              }
             }
             continue;
           }
-          const rel = (tid === 'thinking-collapsible-trigger' || tid === 'tool-group-collapsible')
-            ? sub.closest('.relative')
-            : null;
-          const hideTarget = (rel && rel !== child && child.contains(rel) && !containsPreservedNative(rel, resolvedOpts))
-            ? rel
-            : sub;
-          if (hideTarget && !containsPreservedNative(hideTarget, resolvedOpts)) {
-            hideTarget.setAttribute('data-agyloom-native-hidden', '1');
-          }
-          if (hideTarget === sub && sub.nextElementSibling && !containsPreservedNative(sub.nextElementSibling, resolvedOpts)) {
-            sub.nextElementSibling.setAttribute('data-agyloom-native-hidden', '1');
+          const rel = sub.closest('.relative');
+          const relHasPreserved = Boolean(rel && child.contains(rel) && containsPreservedNative(rel, resolvedOpts));
+          if (relHasPreserved && rel) {
+            rel.removeAttribute('data-agyloom-native-hidden');
+            for (const rc of rel.children) {
+              if (rc.hasAttribute('data-agyloom-owned')) continue;
+              if (containsPreservedNative(rc, resolvedOpts)) {
+                rc.removeAttribute('data-agyloom-native-hidden');
+              } else {
+                rc.setAttribute('data-agyloom-native-hidden', '1');
+              }
+            }
+          } else {
+            const hideTarget = (rel && rel !== child && child.contains(rel)) ? rel : sub;
+            if (hideTarget && !containsPreservedNative(hideTarget, resolvedOpts)) {
+              hideTarget.setAttribute('data-agyloom-native-hidden', '1');
+              if (hideTarget === sub && sub.nextElementSibling && !containsPreservedNative(sub.nextElementSibling, resolvedOpts)) {
+                sub.nextElementSibling.setAttribute('data-agyloom-native-hidden', '1');
+              }
+            }
           }
         }
         for (const planEl of child.querySelectorAll('[data-testid="step-plan"]')) {
           if (hideStepPlan) {
             planEl.setAttribute('data-agyloom-native-hidden', '1');
+          } else if (planEl.hasAttribute('data-agyloom-native-hidden')) {
+            planEl.removeAttribute('data-agyloom-native-hidden');
           }
           const siblings = planEl.parentElement ? planEl.parentElement.children : [];
           for (const sib of siblings) {
@@ -2510,9 +2594,71 @@
     }
   }
 
+  function getDurableReplyText(respEl, seg) {
+    const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
+    if (!stepList || !seg) return null;
+    let node = null;
+    if (seg.responseStepIndex !== null && seg.responseStepIndex !== undefined) {
+      node = stepList.querySelector(`[data-step-index="${CSS.escape(String(seg.responseStepIndex))}"]`);
+      if (!node) {
+        const stepIndex = Number(seg.responseStepIndex);
+        const maxNode = Array.from(stepList.querySelectorAll('[data-step-index]'))
+          .filter(n => Number(n.getAttribute('data-step-index')) <= stepIndex && !isInsideCollapsibleBody(n))
+          .sort((a, b) => Number(b.getAttribute('data-step-index')) - Number(a.getAttribute('data-step-index')))[0];
+        if (maxNode) node = maxNode;
+      }
+    }
+    if (!node) {
+      for (let k = stepList.children.length - 1; k >= 0; k--) {
+        const ch = stepList.children[k];
+        if (ch.hasAttribute('data-agyloom-owned')) continue;
+        if (isInsideCollapsibleBody(ch)) continue;
+        if ((ch.textContent || '').trim().length > 0) {
+          node = ch;
+          break;
+        }
+      }
+    }
+    if (!node) return null;
+    const collectText = (el) => {
+      const out = [];
+      const walk = (n) => {
+        if (!n) return;
+        if (n.nodeType === 3) {
+          if (n.nodeValue && n.nodeValue.trim()) out.push(n.nodeValue);
+          return;
+        }
+        if (n.nodeType !== 1) return;
+        if (n.hasAttribute?.('data-agyloom-owned')) return;
+        if (n.hasAttribute?.('data-agyloom-native-hidden') && !n.hasAttribute('data-testid')) return;
+        if (n.getAttribute?.('data-agyloom-reveal') === 'pending') return;
+        if (isInsideCollapsibleBody(n)) return;
+        if (n.matches('button, [data-testid="step-plan"], [data-testid="step-plan-chip"]')) return;
+        for (const c of n.childNodes) walk(c);
+      };
+      walk(el);
+      return out.join('').trim();
+    };
+    const text = collectText(node);
+    return text || null;
+  }
+
   function renderTurnTimeline(respEl, model, isLatestTurn, isStreamingNow) {
     const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
     if (!stepList) return;
+
+    const turnIsRunning = Boolean(isLatestTurn && isStreamingNow && model.phases.some(p => p.isStreaming || p.children.some(c => c.isRunning)));
+    const lastReplyPhase = (() => {
+      for (let i = model.phases.length - 1; i >= 0; i--) {
+        if (model.phases[i].replyText) return model.phases[i];
+      }
+      return null;
+    })();
+    const finalReplyHasFollowingTools = Boolean(
+      lastReplyPhase &&
+      (lastReplyPhase.children.length > 0 ||
+        model.phases.some(p => p.metaIdx !== null && p.metaIdx !== undefined && lastReplyPhase.metaIdx !== null && lastReplyPhase.metaIdx !== undefined && p.metaIdx > lastReplyPhase.metaIdx))
+    );
 
     const cleanupOwned = () => {
       respEl.querySelectorAll(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"], :scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"], :scope > .agyloom-live-focus[data-agyloom-owned="1"]').forEach(el => el.remove());
@@ -2521,8 +2667,10 @@
     };
 
     if (model.phases.length === 0) {
-      const hasNativeChain = Boolean(respEl.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]'));
-      if (!hasNativeChain) respEl.removeAttribute('data-agyloom-replaced-turn');
+      respEl.removeAttribute('data-agyloom-replaced-turn');
+      respEl.querySelectorAll('[data-agyloom-native-hidden="1"]').forEach((el) => {
+        el.removeAttribute('data-agyloom-native-hidden');
+      });
       cleanupOwned();
       respEl.__agyloomHideOpts = null;
       return;
@@ -2535,46 +2683,151 @@
     const segments = buildTimelineSegments(model.phases);
 
     // Identify whether the final reply segment is visibly rendered at top level of native stepList
-    let nativeKeptReplySeg = null;
-    const replySegIndices = [];
-    segments.forEach((seg, idx) => {
-      if (seg.type === 'reply') replySegIndices.push(idx);
-    });
-    if (replySegIndices.length > 0) {
-      const lastReplyIdx = replySegIndices[replySegIndices.length - 1];
-      const cand = segments[lastReplyIdx];
-      const candStepNode = cand.responseStepIndex !== null && cand.responseStepIndex !== undefined
-        ? stepList.querySelector(`[data-step-index="${CSS.escape(String(cand.responseStepIndex))}"]`)
-        : null;
-      const inCollapsible = Boolean(candStepNode?.closest?.('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], .overflow-y-auto'));
-      if (candStepNode && !inCollapsible && (candStepNode.textContent || '').trim().length > 0) {
-        nativeKeptReplySeg = cand;
-      } else {
-        for (let k = stepList.children.length - 1; k >= 0; k--) {
-          const ch = stepList.children[k];
-          if (ch.hasAttribute('data-agyloom-owned')) continue;
-          const insideCol = ch.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"]');
-          if (!insideCol && ch.querySelector('[data-markdown-root]') && (ch.textContent || '').trim().length > 0) {
-            const prefix = cand.replyText.slice(0, 14).replace(/[*`#>\[\]]/g, '').trim();
-            if (!prefix || (ch.textContent || '').includes(prefix)) {
-              nativeKeptReplySeg = cand;
+    const isNativeNodeVisiblyRendered = (node, seg) => {
+      if (!node || !node.isConnected) return false;
+      if (node.closest('[data-agyloom-native-hidden="1"]')) return false;
+      if (isInsideCollapsibleBody(node)) return false;
+      if (typeof getComputedStyle === 'function') {
+        const cs = getComputedStyle(node);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+      }
+      const hasVisibleContent = (el) => {
+        if (!el || !el.isConnected) return false;
+        if (el.closest('[data-agyloom-native-hidden="1"]')) return false;
+        if (isInsideCollapsibleBody(el)) return false;
+        if (el.getAttribute('data-agyloom-reveal') === 'pending') return false;
+        if (el.querySelector('[data-agyloom-reveal="pending"]')) return false;
+        if (!(el.textContent || '').trim()) return false;
+        if (typeof getComputedStyle === 'function') {
+          const cs = getComputedStyle(el);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+        }
+        return true;
+      };
+      for (const pr of node.querySelectorAll('[data-testid="planner-response-text"]')) {
+        if (hasVisibleContent(pr)) return true;
+      }
+      for (const md of node.querySelectorAll('[data-markdown-root]')) {
+        if (md.closest('[data-testid="planner-response-text"]')) continue;
+        if (hasVisibleContent(md)) return true;
+      }
+      const durableText = getDurableReplyText(respEl, seg);
+      if (durableText && durableText.length > 0) {
+        return true;
+      }
+      const prefix = seg.replyText.replace(/[*`#\-\s>\[\]]/g, '').slice(0, 12);
+      if (!prefix) return false;
+      for (const child of node.children) {
+        if (child.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]')) continue;
+        if (isInsideCollapsibleBody(child)) continue;
+        const txt = (child.textContent || '').replace(/[*`#\-\s>\[\]]/g, '');
+        if (txt && txt.includes(prefix)) return true;
+      }
+      return false;
+    };
+
+    const findNativeReplyCandidate = (cand) => {
+      if (cand.responseStepIndex !== null && cand.responseStepIndex !== undefined) {
+        const candStepNode = stepList.querySelector(`[data-step-index="${CSS.escape(String(cand.responseStepIndex))}"]`);
+        if (candStepNode && !isInsideCollapsibleBody(candStepNode)) {
+          if (candStepNode.parentElement === stepList) {
+            return candStepNode;
+          }
+          let topAncestor = candStepNode.parentElement;
+          while (topAncestor && topAncestor !== stepList) {
+            if (topAncestor.parentElement === stepList) {
+              if (!isInsideCollapsibleBody(topAncestor)) {
+                return topAncestor;
+              }
               break;
             }
+            topAncestor = topAncestor.parentElement;
           }
         }
       }
-    }
+      // If no exact match, check the last non-owned child of stepList
+      for (let k = stepList.children.length - 1; k >= 0; k--) {
+        const ch = stepList.children[k];
+        if (ch.hasAttribute('data-agyloom-owned')) continue;
+        if (isInsideCollapsibleBody(ch)) continue;
+        const hasReply = containsFinalReply(ch);
+        const textLen = (ch.textContent || '').trim().length;
+        if (hasReply && textLen > 0) {
+          const prefix = cand.replyText.replace(/[*`#\-\s>\[\]]/g, '').slice(0, 14);
+          if (!prefix || (ch.textContent || '').includes(prefix)) {
+            return ch;
+          }
+        }
+      }
+      // If only one child and no markdown, treat as candidate
+      if (stepList.children.length === 1) {
+        const ch = stepList.children[0];
+        if (!ch.hasAttribute('data-agyloom-owned') && !isInsideCollapsibleBody(ch) && (ch.textContent || '').trim().length > 0) {
+          return ch;
+        }
+      }
+      return null;
+    };
+
+    const lastSeg = segments.length > 0 ? segments[segments.length - 1] : null;
+    const cand = (lastSeg && lastSeg.type === 'reply') ? lastSeg : null;
+    let nativeKeptNode = cand ? findNativeReplyCandidate(cand) : null;
+    let nativeKeptReplySeg = nativeKeptNode ? cand : null;
 
     const hiddenReplySteps = new Set();
-    for (const seg of segments) {
-      if (seg.type === 'reply' && seg !== nativeKeptReplySeg && seg.responseStepIndex !== null && seg.responseStepIndex !== undefined) {
-        hiddenReplySteps.add(String(seg.responseStepIndex));
+    const buildHiddenReplySteps = (keptSeg) => {
+      hiddenReplySteps.clear();
+      for (const seg of segments) {
+        if (seg.type === 'reply' && seg !== keptSeg && seg.responseStepIndex !== null && seg.responseStepIndex !== undefined) {
+          hiddenReplySteps.add(String(seg.responseStepIndex));
+        }
       }
-    }
+    };
+    buildHiddenReplySteps(nativeKeptReplySeg);
 
     const nativePlanEl = stepList.querySelector('[data-testid="step-plan"]');
     const hasNativePlan = Boolean(nativePlanEl);
-    markNativeHidden(respEl, { hideStepPlan: hasNativePlan, hiddenReplySteps });
+
+    // Two-stage pending mechanism to prevent final reply being prematurely hidden when streaming ends
+    const prevHiddenSet = (respEl.__agyloomHideOpts && respEl.__agyloomHideOpts.hiddenReplySteps instanceof Set) ? respEl.__agyloomHideOpts.hiddenReplySteps : null;
+    const { pending: pendingReplySteps } = resolveTwoStagePending(prevHiddenSet, hiddenReplySteps, model);
+    const isReplyFullyVisible = (node, seg) => {
+      if (!node || !seg) return false;
+      const fullText = (seg.replyText || "").replace(/\s+/g, "").trim();
+      if (!fullText) return false;
+      const normalized = fullText.replace(/[*`#\-\s>\[\]]/g, "");
+      if (!normalized) return false;
+      for (const pr of node.querySelectorAll('[data-testid="planner-response-text"], [data-markdown-root]')) {
+        if (pr.closest('[data-agyloom-native-hidden="1"]')) continue;
+        if (pr.getAttribute('data-agyloom-reveal') === 'pending') continue;
+        if (pr.querySelector('[data-agyloom-reveal="pending"]')) continue;
+        const txt = (pr.textContent || "").replace(/\s+/g, "").replace(/[*`#\-\s>\[\]]/g, "");
+        if (txt && txt.includes(normalized)) return true;
+      }
+      return false;
+    };
+    const replyVisibleNow = nativeKeptNode ? isReplyFullyVisible(nativeKeptNode, cand) : false;
+
+    const shouldKeepNative = Boolean(nativeKeptNode && (turnIsRunning || replyVisibleNow || finalReplyHasFollowingTools));
+    if (shouldKeepNative && nativeKeptNode) {
+      if (!turnIsRunning && replyVisibleNow && nativeKeptReplySeg) {
+        pendingReplySteps.delete(String(nativeKeptReplySeg.responseStepIndex));
+      }
+    } else {
+      if (nativeKeptNode) {
+        nativeKeptNode.setAttribute('data-agyloom-native-hidden', '1');
+        const stepIdx = nativeKeptNode.getAttribute('data-step-index');
+        if (stepIdx) hiddenReplySteps.add(String(stepIdx));
+        nativeKeptNode = null;
+        nativeKeptReplySeg = null;
+      }
+      if (!turnIsRunning) {
+        pendingReplySteps.clear();
+      }
+    }
+
+    respEl.__agyloomHideOpts = { hideStepPlan: hasNativePlan, hiddenReplySteps, pendingReplySteps };
+    markNativeHidden(respEl, respEl.__agyloomHideOpts);
 
     // Reconcile top Sticky Dock (Header 2 lines + Pinned Step Plan)
     let dock = respEl.querySelector(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"]');
@@ -3051,6 +3304,10 @@
         const nativeReply = nativeSelector ? stepList.querySelector(nativeSelector) : null;
         const nativeHtml = nativeReply?.innerHTML || '';
         const hasNativeRendered = Boolean(nativeReply && nativeHtml.trim() && (nativeReply.textContent || '').trim());
+        const durableText = getDurableReplyText(respEl, seg);
+        if (durableText) {
+          seg.durableText = durableText;
+        }
 
         if (hasNativeRendered) {
           const cloneSig = `native:${seg.replyText.length}:${nativeHtml}`;
@@ -3296,7 +3553,7 @@
 
     return {
       injected: true,
-      version: '0.2.29-a',
+      version: '0.2.30-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3361,6 +3618,46 @@
     return { ok: false, reason: 'unknown_action' };
   }
 
+  function pruneTextQueueAndReleasePending() {
+    const activeBlocks = new Set();
+    for (let i = textQueue.length - 1; i >= 0; i--) {
+      const node = textQueue[i];
+      const st = textStates.get(node);
+      const isHiddenNode = !node || !node.isConnected || !st || st.shown >= st.target.length ||
+        node.closest?.('[data-agyloom-native-hidden="1"]') ||
+        isInsideCollapsibleBody(node.parentElement);
+      if (isHiddenNode) {
+        if (st) st.inQueue = false;
+        if (st && st.blockEl && st.blockEl.isConnected && st.blockEl.dataset.agyloomReveal === 'pending') {
+          st.blockEl.dataset.agyloomReveal = 'visible';
+        }
+        textQueue.splice(i, 1);
+      } else if (st.blockEl) {
+        activeBlocks.add(st.blockEl);
+      }
+    }
+    document.querySelectorAll('[data-agyloom-reveal="pending"]').forEach((el) => {
+      if (!activeBlocks.has(el)) {
+        el.dataset.agyloomReveal = 'visible';
+      }
+    });
+    if (textQueue.length > 0 && !streamRafId) {
+      ensureStreamTicker();
+    }
+    return activeBlocks;
+  }
+
+  function resolveTwoStagePending(prevHidden, nextHidden, model) {
+    const pending = new Set();
+    if (!prevHidden || prevHidden.size === 0) return { pending, releaseAll: true };
+    for (const idx of prevHidden) {
+      if (!nextHidden.has(idx)) {
+        pending.add(idx);
+      }
+    }
+    return { pending, releaseAll: false };
+  }
+
   function syncAll() {
     syncTheme();
     if (!loomEnabled) return;
@@ -3385,11 +3682,7 @@
     const wasNearBottom = vp ? (prevScrollHeight - vp.clientHeight - prevScrollTop < 64) : false;
 
     const streaming = isActivelyStreaming();
-    if (!streaming && textQueue.length === 0) {
-      document.querySelectorAll('[data-agyloom-reveal="pending"]').forEach((el) => {
-        el.dataset.agyloomReveal = 'visible';
-      });
-    }
+    pruneTextQueueAndReleasePending();
 
     for (let i = 0; i < responses.length; i++) {
       const respEl = responses[i];
@@ -3456,8 +3749,11 @@
 
   function isActivelyStreaming() {
     const cancelBtn = document.querySelector('[data-testid="input-cancel-button"]');
-    if (!cancelBtn) return false;
-    return cancelBtn.offsetParent !== null || getComputedStyle(cancelBtn).display !== 'none';
+    if (!cancelBtn || cancelBtn.disabled) return false;
+    const cs = getComputedStyle(cancelBtn);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+    if (typeof cancelBtn.getClientRects === 'function' && cancelBtn.getClientRects().length === 0 && cancelBtn.offsetParent === null) return false;
+    return true;
   }
 
   function getLastAgentResponse() {
@@ -3472,7 +3768,8 @@
   function isEligibleReplyContainer(node) {
     const el = node.nodeType === 1 ? node : node.parentElement;
     if (!el || !el.isConnected) return false;
-    if (el.closest('[data-agyloom-owned="1"], [data-agyloom-native-hidden="1"], [data-testid="thinking-collapsible-content"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="ask-question-entry-readonly"], button, svg, style, script, textarea, input')) return false;
+    if (isInsideCollapsibleBody(el)) return false;
+    if (el.closest('[data-agyloom-owned="1"], [data-agyloom-native-hidden="1"], [data-testid="thinking-collapsible-content"], [data-testid="thinking-collapsible-trigger"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="ask-question-entry-readonly"], button, svg, style, script, textarea, input')) return false;
     const lastResp = getLastAgentResponse();
     if (!lastResp || !lastResp.contains(el)) return false;
     return Boolean(el.closest('[data-markdown-root]'));
@@ -3548,7 +3845,12 @@
       if (blockEl && !state.blockEl) state.blockEl = blockEl;
     }
 
-    if (state.shown >= state.target.length) return;
+    if (state.shown >= state.target.length) {
+      if (state.blockEl && state.blockEl.dataset.agyloomReveal === 'pending') {
+        state.blockEl.dataset.agyloomReveal = 'visible';
+      }
+      return;
+    }
 
     if (markBlockPending && state.blockEl && state.shown === 0 && !state.blockEl.dataset.agyloomReveal && textQueue.length > 0) {
       state.blockEl.dataset.agyloomReveal = 'pending';
@@ -3778,8 +4080,14 @@
     for (let i = textQueue.length - 1; i >= 0; i--) {
       const node = textQueue[i];
       const st = textStates.get(node);
-      if (!node.isConnected || !st || st.shown >= st.target.length) {
+      const isHiddenNode = !node || !node.isConnected || !st || st.shown >= st.target.length ||
+        node.closest?.('[data-agyloom-native-hidden="1"]') ||
+        isInsideCollapsibleBody(node.parentElement);
+      if (isHiddenNode) {
         if (st) st.inQueue = false;
+        if (st && st.blockEl && st.blockEl.isConnected && st.blockEl.dataset.agyloomReveal === 'pending') {
+          st.blockEl.dataset.agyloomReveal = 'visible';
+        }
         textQueue.splice(i, 1);
       } else {
         backlog += (st.target.length - st.shown);
@@ -3802,7 +4110,19 @@
         while (toEmit > 0 && textQueue.length > 0) {
           const node = textQueue[0];
           const st = textStates.get(node);
-          if (!node.isConnected || !st) {
+          if (!node || !node.isConnected || !st) {
+            if (st) st.inQueue = false;
+            if (st && st.blockEl && st.blockEl.isConnected && st.blockEl.dataset.agyloomReveal === 'pending') {
+              st.blockEl.dataset.agyloomReveal = 'visible';
+            }
+            textQueue.shift();
+            continue;
+          }
+          if (node.closest?.('[data-agyloom-native-hidden="1"]') || isInsideCollapsibleBody(node.parentElement)) {
+            if (st) st.inQueue = false;
+            if (st && st.blockEl && st.blockEl.isConnected && st.blockEl.dataset.agyloomReveal === 'pending') {
+              st.blockEl.dataset.agyloomReveal = 'visible';
+            }
             textQueue.shift();
             continue;
           }
@@ -3834,6 +4154,15 @@
       }
     } else {
       charBudget = 0;
+      document.querySelectorAll('[data-agyloom-reveal="pending"]').forEach((el) => {
+        el.dataset.agyloomReveal = 'visible';
+      });
+    }
+
+    if (textQueue.length === 0 && !streaming) {
+      document.querySelectorAll('[data-agyloom-reveal="pending"]').forEach((el) => {
+        el.dataset.agyloomReveal = 'visible';
+      });
     }
 
     const stillScrolling = smoothScrollStep(dt);
@@ -4070,7 +4399,7 @@
 
     if (needsStructuralSync) {
       // Update native-hidden attributes BEFORE checking reply eligibility so replies added inside an existing step are unhidden first
-      document.querySelectorAll('[data-testid="agent-response"][data-agyloom-replaced-turn="1"]').forEach(markNativeHidden);
+      document.querySelectorAll('[data-testid="agent-response"][data-agyloom-replaced-turn="1"]').forEach((el) => markNativeHidden(el));
       scheduleSync();
     }
 
@@ -4118,7 +4447,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.29-a',
+    version: '0.2.30-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
