@@ -881,24 +881,9 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl[da
   100% { background-position: 0% 50%; filter: hue-rotate(0deg) saturate(1.15); }
 }
 
-@keyframes agyloom-color-flow {
-  0%, 100% { opacity: 0.65; filter: saturate(0.95) brightness(0.96); }
-  50% { opacity: 1; filter: saturate(1.45) brightness(1.18); }
-}
-
-.agyloom-phase-node[data-streaming="1"] .agyloom-spark-glyph > svg {
-  opacity: 0.14;
-}
-
-.agyloom-phase-node[data-streaming="1"] .agyloom-spark-prism {
-  opacity: 1;
-  animation: agyloom-prism-flow 2.3s linear infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .agyloom-stack-chip[data-running="1"]::after,
-  .agyloom-tool-item[data-running="1"] .agyloom-tool-icon svg,
-  .agyloom-phase-node[data-streaming="1"] .agyloom-spark-prism {
+  .agyloom-tool-item[data-running="1"] .agyloom-tool-icon svg {
     animation: none !important;
   }
 }
@@ -1777,54 +1762,5 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl[da
 
 [data-agyloom-pulse="1"] {
   animation: agyloom-soft-focus 1.1s ease-out;
-}
-
-/* ==========================================================================
-   5. Smooth Uniform-Speed Streaming Reveal
-   ========================================================================== */
-
-[data-agyloom-reveal="pending"],
-[data-agyloom-step-pending="1"] {
-  display: none !important;
-}
-
-@keyframes agyloom-block-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-[data-agyloom-reveal="visible"] {
-  animation: agyloom-block-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes agyloom-step-in {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-[data-agyloom-enter="1"] {
-  animation: agyloom-step-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes agyloom-icon-pop {
-  0% { opacity: 0; transform: scale(0.56); filter: blur(1px); }
-  62% { opacity: 1; transform: scale(1.09); filter: blur(0); }
-  100% { opacity: 1; transform: scale(1); filter: blur(0); }
-}
-
-.agyloom-icon-pop {
-  animation: agyloom-icon-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-  transform-origin: center;
-}
-
-.agyloom-meta-pending {
-  opacity: 0 !important;
-  transform: translateX(-3px);
-}
-
-.agyloom-meta-ready {
-  opacity: 1;
-  transform: translateX(0);
-  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 

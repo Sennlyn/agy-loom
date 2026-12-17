@@ -299,6 +299,21 @@ body {
   color: var(--agyloom-muted);
 }
 
+.loom-row[data-disabled="1"] .loom-row-title {
+  color: var(--agyloom-muted);
+}
+
+.loom-row[data-disabled="1"] .loom-row-desc {
+  opacity: 0.72;
+}
+
+.loom-row-disabled-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 /* Minimalist Switch */
 .loom-switch {
   width: 32px;
@@ -330,6 +345,20 @@ body {
 .loom-switch[data-on="1"]::after {
   transform: translateX(14px);
   background: #ffffff;
+}
+
+.loom-switch:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: grayscale(1);
+  background: var(--agyloom-surface-2);
+  border-color: var(--agyloom-border);
+  pointer-events: none;
+}
+
+.loom-switch:disabled::after {
+  background: var(--agyloom-muted);
+  opacity: 0.65;
 }
 
 /* Clean Quick Action Row */
@@ -494,6 +523,12 @@ body {
 .loom-tag[data-tone="err"] {
   color: #ef4444;
   background: rgba(239, 68, 68, 0.12);
+}
+
+.loom-tag[data-tone="muted"] {
+  color: var(--agyloom-muted);
+  background: var(--agyloom-surface-2);
+  opacity: 0.82;
 }
 
 .loom-update-link {

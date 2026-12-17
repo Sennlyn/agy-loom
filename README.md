@@ -5,7 +5,7 @@
 <h1 align="center">AgyLoom</h1>
 
 <p align="center">
-  A lightweight, zero-dependency <strong>Antigravity</strong> UI plugin that weaves thinking chains, tool calls, Skill/MCP insights, and smooth streaming reveal into a clean hierarchical view — with a native Right Sidebar Control Panel and instant 1-click toggle back to official UI.
+  A lightweight, zero-dependency <strong>Antigravity</strong> UI plugin that weaves thinking chains, tool calls, and Skill/MCP insights into a clean hierarchical view — with a native Right Sidebar Control Panel and instant 1-click toggle back to official UI.
 </p>
 
 <p align="center">
@@ -43,8 +43,6 @@ Antigravity's default conversation timeline collapses interleaved reasoning and 
   - Level 2 rail renders structured thinking prose (`headings`, lists, inline code) with live elapsed timers (`正在思考 · 主题 · X 秒`).
   - Long thinking blocks (`> 500` chars) automatically compact into an independent scrollable viewport (`~5` lines) with stationary vertical guide rails.
   - Level 2.5 indented sub-rail isolates child tool calls dispatched by each thinking phase (`exitCode`, latency, line diffs, expandable command/MCP/file cards).
-- **Length-Adaptive Smooth Streaming**:
-  - Uniform `requestAnimationFrame` text reveal paced dynamically by character length (`~1.3s – 3.5s` across 100–2400+ chars) plus smooth viewport follow without hijacking manual scroll.
 - **Right Sidebar Control Center (`Sidecar`)**:
   - Accessible directly from Antigravity's Right Sidebar (`+` → `Plugins` → `AgyLoom`).
   - Live toggle between **AgyLoom Enhanced** and **Official Native UI**, per-feature toggles, Skill/MCP telemetry insights, header version badge, and built-in GitHub Releases update checker / auto-updater (`SHA-256` verified hot-update), plus modular slots for future extensions.
@@ -72,11 +70,11 @@ Antigravity IDE (--remote-debugging-port)
 
 ### Option 1: Install from Release Archive
 
-1. Download `agy-loom-v0.2.32-a.tar.gz` (or `.zip`) from [Releases](https://github.com/Sennlyn/agy-loom/releases).
+1. Download `agy-loom-v0.3.0.tar.gz` (or `.zip`) from [Releases](https://github.com/Sennlyn/agy-loom/releases).
 2. Extract and run the installer:
 
 ```bash
-tar -xzf agy-loom-v0.2.32-a.tar.gz
+tar -xzf agy-loom-v0.3.0.tar.gz
 cd agy-loom
 ./install-plugin.sh
 ```

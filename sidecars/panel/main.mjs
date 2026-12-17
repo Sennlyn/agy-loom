@@ -43,7 +43,7 @@ function readPluginVersion() {
       }
     }
   } catch (_) {}
-  return '0.2.32-a';
+  return '0.3.0';
 }
 
 function parseSemver(ver) {
@@ -72,7 +72,6 @@ function compareSemver(a, b) {
 
 const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
-  smoothStream: true,
   defaultExpanded: true,
   collapseOnReply: true,
   showSpecialBadges: true,
@@ -84,7 +83,6 @@ const NO_STORE_HEADERS = { 'Cache-Control': 'no-store, no-cache, must-revalidate
 function sanitizeConfig(raw = {}) {
   return {
     enabled: raw.enabled !== false,
-    smoothStream: raw.smoothStream !== false,
     defaultExpanded: raw.defaultExpanded !== false,
     collapseOnReply: raw.collapseOnReply !== false,
     showSpecialBadges: raw.showSpecialBadges !== false,

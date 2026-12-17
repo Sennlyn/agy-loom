@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+### Performance
+
+- Completely removed the buffered uniform-speed typewriter/streaming engine (`streamTick`, `textQueue`, `customThinkQueue`, `customStepQueue`, `rowLabelQueue`, `smoothScrollStep`, `characterData` / `characterDataOldValue` observation, 5 global input/scroll listeners, and two-stage pending reveal state), eliminating per-frame DOM character writes, layout thrashing, and progressive lag on ultra-long thinking chains while keeping all visual layouts and features identical.
+- Further optimized runtime hot paths:
+  - Coalesced pinned `[data-testid="step-plan"]` cloning into a single `requestAnimationFrame` batch (`schedulePinnedPlanSync`) so rapid status updates never clone the plan subtree multiple times per frame.
+  - Fast-pathed `extractStepsForResponse()` to skip redundant anchor Fiber walks on the active turn once `trajectorySteps` is present, and guarded `isNodeRelevantToChat()` against scanning leaf nodes.
+  - Streamlined `MutationObserver` (`class` attribute mutations only invalidate `cachedStreamingTs` on `[data-testid="input-cancel-button"]`) and reduced `syncAll()` viewport bottom-stick checks to a single pre-write measurement + rAF snap (zero forced reflows inside the turn loop).
+  - Replaced hot-path `CSS.escape(...)` calls with a fast regex-path `escapeSelectorId()` helper, removed duplicate `enhanceAnsweredQuestionCards()` calls and dead `getDurableReplyText()` / streaming CSS rules.
+
+### Changed
+
+- Updated the Right Sidebar Control Panel (`sidecars/panel/app.js`, `sidecars/panel/styles.css`): kept the `匀速流式吐字` row in place as a greyed-out, non-clickable disabled switch displaying `正在适配` (and updated the Modules tab status card accordingly).
+- Bumped minor version to `0.3.0`.
+
 ## [0.2.32-a] - 2026-12-17
 
 ### Fixed

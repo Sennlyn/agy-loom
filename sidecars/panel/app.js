@@ -4,10 +4,9 @@
   const state = {
     tab: 'controls',
     busy: false,
-    version: '0.2.32-a',
+    version: '0.3.0',
     config: {
       enabled: true,
-      smoothStream: true,
       defaultExpanded: true,
       collapseOnReply: true,
       showSpecialBadges: true,
@@ -18,7 +17,7 @@
     update: {
       checking: false,
       updating: false,
-      currentVersion: '0.2.32-a',
+      currentVersion: '0.3.0',
       latestVersion: null,
       latestTag: null,
       hasUpdate: false,
@@ -147,7 +146,7 @@
     const cfg = state.config;
     const live = state.live || {};
     const upd = state.update;
-    const curVer = upd.currentVersion || state.version || '0.2.32-a';
+    const curVer = upd.currentVersion || state.version || '0.3.0';
     const turns = live.chains ?? 0;
     const tools = live.totalTools ?? 0;
     const tag = getUpdateStatusTag(upd);
@@ -177,12 +176,15 @@
       <div class="loom-section">
         <div class="loom-section-label">偏好设置</div>
         <div class="loom-group">
-          <div class="loom-row">
+          <div class="loom-row" data-disabled="1">
             <div class="loom-row-meta">
               <span class="loom-row-title">匀速流式吐字</span>
-              <span class="loom-row-desc">图标先出，思考、工具行与回复同步匀速展开</span>
+              <span class="loom-row-desc">正在适配</span>
             </div>
-            <button type="button" class="loom-switch" data-setting="smoothStream" data-on="${cfg.smoothStream ? '1' : '0'}" aria-label="匀速流式吐字"></button>
+            <div class="loom-row-disabled-ctrl">
+              <span class="loom-tag" data-tone="muted">正在适配</span>
+              <button type="button" class="loom-switch" data-on="0" disabled aria-disabled="true" aria-label="匀速流式吐字（正在适配）"></button>
+            </div>
           </div>
           <div class="loom-row">
             <div class="loom-row-meta">
@@ -256,7 +258,7 @@
     const mcps = Array.isArray(live.mcps) ? live.mcps : [];
     const turns = live.chains ?? live.responses ?? 0;
     const tools = live.totalTools ?? 0;
-    const curVer = state.update?.currentVersion || state.version || '0.2.32-a';
+    const curVer = state.update?.currentVersion || state.version || '0.3.0';
 
     return `
       <div class="loom-stats-strip">
@@ -328,12 +330,12 @@
             </div>
             <span class="loom-tag" data-live="${state.config.enabled ? '1' : '0'}">${state.config.enabled ? '运行中' : '原生模式'}</span>
           </div>
-          <div class="loom-row">
+          <div class="loom-row" data-disabled="1">
             <div class="loom-row-meta">
-              <span class="loom-row-title">统一编排流式引擎</span>
-              <span class="loom-row-desc">图标先出后吐字、按字数动态匀速输出</span>
+              <span class="loom-row-title">匀速流式吐字</span>
+              <span class="loom-row-desc">已切换为原生零缓冲直出，流式动效正在适配</span>
             </div>
-            <span class="loom-tag" data-live="${state.config.smoothStream ? '1' : '0'}">${state.config.smoothStream ? '已启用' : '已关闭'}</span>
+            <span class="loom-tag" data-tone="muted">正在适配</span>
           </div>
           <div class="loom-row">
             <div class="loom-row-meta">
@@ -362,7 +364,7 @@
     lastRenderedSig = renderSig;
     const rawTitle = state.live?.title ? state.live.title.replace(/\s*-\s*Antigravity$/, '') : 'Antigravity';
     const enabled = state.config.enabled;
-    const curVer = state.update?.currentVersion || state.version || '0.2.32-a';
+    const curVer = state.update?.currentVersion || state.version || '0.3.0';
     const hasUpdate = Boolean(state.update?.hasUpdate);
 
     root.innerHTML = `
@@ -418,7 +420,7 @@
     }
 
     const toggleBtn = ev.target.closest('[data-setting]');
-    if (toggleBtn) {
+    if (toggleBtn && !toggleBtn.disabled) {
       const key = toggleBtn.getAttribute('data-setting');
       updateConfig({ [key]: !state.config[key] });
       return;

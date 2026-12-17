@@ -50,9 +50,13 @@
     if (el.hasAttribute(name)) el.removeAttribute(name);
   }
 
+  function escapeSelectorId(val) {
+    const s = String(val);
+    return /^[A-Za-z0-9_-]+$/.test(s) ? s : CSS.escape(s);
+  }
+
   const DEFAULT_CONFIG = {
     enabled: true,
-    smoothStream: true,
     defaultExpanded: true,
     collapseOnReply: true,
     showSpecialBadges: true
@@ -61,7 +65,6 @@
   function sanitizeConfig(raw = {}) {
     return {
       enabled: raw.enabled !== false,
-      smoothStream: raw.smoothStream !== false,
       defaultExpanded: raw.defaultExpanded !== false,
       collapseOnReply: raw.collapseOnReply !== false,
       showSpecialBadges: raw.showSpecialBadges !== false
@@ -232,7 +235,6 @@
     isApplyingOwnScroll = true;
     try {
       vp.scrollTop = targetTop;
-      renderedScrollTop = targetTop;
     } finally {
       isApplyingOwnScroll = false;
     }
@@ -530,6 +532,28 @@
       }
     };
 
+    const allResponses = document.querySelectorAll('[data-testid="agent-response"]');
+    const isLatestResp = allResponses.length > 0 && allResponses[allResponses.length - 1] === respEl;
+
+    if (isLatestResp && collected.length === 0) {
+      let f = getReactFiber(respEl);
+      for (let i = 0; i < 20 && f; i++) {
+        const mp = f.memoizedProps;
+        if (mp && Array.isArray(mp.trajectorySteps) && mp.trajectorySteps.length > 0) {
+          const all = mp.trajectorySteps;
+          let lastUserIdx = -1;
+          for (let j = all.length - 1; j >= 0; j--) {
+            if (all[j]?.step?.case === 'userInput') {
+              lastUserIdx = j;
+              break;
+            }
+          }
+          return { steps: all.slice(lastUserIdx + 1), anchorBtn: anchor, anchors };
+        }
+        f = f.return;
+      }
+    }
+
     for (const a of anchors) {
       let fiber = getReactFiber(a);
       for (let i = 0; i < 16 && fiber; i++) {
@@ -575,10 +599,7 @@
       }
     }
 
-    const allResponses = document.querySelectorAll('[data-testid="agent-response"]');
-    const isLatestResp = allResponses.length > 0 && allResponses[allResponses.length - 1] === respEl;
-
-    if (isLatestResp) {
+    if (isLatestResp && collected.length > 0) {
       let f = getReactFiber(respEl);
       for (let i = 0; i < 20 && f; i++) {
         const mp = f.memoizedProps;
@@ -1643,9 +1664,15 @@
       : null;
 
     if (isLong) {
+      const wasScrollable = proseEl.getAttribute('data-scrollable') === '1';
       setAttrIfChanged(proseEl, 'data-scrollable', '1');
       if (wrap) setAttrIfChanged(wrap, 'data-scrollable', '1');
-      scheduleProseScrollCheck(proseEl);
+      const streamingNow = isActivelyStreaming();
+      if (!wasScrollable || (proseEl.dataset.userScrolled !== '1' && streamingNow)) {
+        scheduleProseScrollCheck(proseEl);
+      } else if (!streamingNow && proseEl.dataset.userScrolled !== '1' && wrap?.getAttribute('data-at-bottom') === '1') {
+        wrap.removeAttribute('data-at-bottom');
+      }
     } else {
       removeAttrIfPresent(proseEl, 'data-scrollable');
       if (wrap) {
@@ -1730,10 +1757,10 @@
     let anyMaxHChanged = false;
     for (let i = 0; i < plans.length; i++) {
       const p = plans[i];
-      const prevMaxH = p.proseEl.__agyloomLastMaxH || '';
+      const prevMaxH = p.proseEl.style.getPropertyValue('--agyloom-think-max-h');
       if (prevMaxH !== p.nextMaxH) {
-        p.proseEl.__agyloomLastMaxH = p.nextMaxH;
         anyMaxHChanged = true;
+        p.maxHChanged = true;
         if (p.nextMaxH) {
           p.proseEl.style.setProperty('--agyloom-think-max-h', p.nextMaxH);
         } else {
@@ -1742,12 +1769,12 @@
       }
     }
 
-    // Pass 3: READ ONLY (scroll overflow / at-bottom only for scrollable units)
+    // Pass 3: READ ONLY (scroll overflow / at-bottom only for scrollable units whose max-height changed or lack data-at-bottom)
     const bottomWrites = [];
     for (let i = 0; i < plans.length; i++) {
       const p = plans[i];
       if (!p.proseWrap || !p.isScrollable) continue;
-      if (!anyMaxHChanged && p.proseWrap.hasAttribute('data-at-bottom')) continue;
+      if (!p.maxHChanged && p.proseWrap.hasAttribute('data-at-bottom')) continue;
       const sh = p.proseEl.scrollHeight;
       const ch = p.proseEl.clientHeight;
       const st = p.proseEl.scrollTop;
@@ -1777,120 +1804,37 @@
   // =========================================================================
   const turnStates = new WeakMap();
   const persistentTurnStore = window.__agyLoomTurnStore || (window.__agyLoomTurnStore = new Map());
-  const customThinkQueue = [];
-  const customStepQueue = [];
-  const rowLabelQueue = [];
-  const rowRevealStates = new WeakMap();
-  const queuedCustomSteps = new WeakSet();
   const phaseStartTimes = new Map();
-  let lastCustomStepRevealTs = 0;
+  let pinnedPlanRafId = null;
+  const pendingPinnedPlanSyncs = new Set();
 
-  function applyRowSegments(segments, shownCount) {
-    let rem = Math.max(0, shownCount);
-    for (const seg of segments) {
-      if (!seg?.el) continue;
-      const full = seg.fullText || '';
-      const take = Math.min(full.length, rem);
-      const nextSlice = take === full.length ? full : full.slice(0, take);
-      if (seg.el.textContent !== nextSlice) seg.el.textContent = nextSlice;
-      rem = Math.max(0, rem - full.length);
-    }
-  }
-
-  function finishRowReveal(st) {
-    if (!st) return;
-    st.inQueue = false;
-    const total = st.segments.reduce((acc, s) => acc + (s.fullText?.length || 0), 0);
-    st.shown = total;
-    applyRowSegments(st.segments, total);
-    for (const m of st.metaEls) {
-      if (m && m.isConnected) {
-        m.classList.remove('agyloom-meta-pending');
-        m.classList.add('agyloom-meta-ready');
-      }
-    }
-  }
-
-  function triggerIconPop(iconEl) {
-    if (!iconEl || !iconEl.isConnected) return;
-    iconEl.classList.remove('agyloom-icon-pop');
-    void iconEl.offsetWidth;
-    iconEl.classList.add('agyloom-icon-pop');
-    setTimeout(() => iconEl.classList.remove('agyloom-icon-pop'), 320);
-  }
-
-  function syncOrAnimateRowLabel(hostEl, iconEl, segments, metaEls, shouldAnimate) {
-    const total = segments.reduce((acc, s) => acc + (s.fullText?.length || 0), 0);
-    let st = rowRevealStates.get(hostEl);
-
-    if (!loomConfig.smoothStream || (!shouldAnimate && (!st || !st.inQueue))) {
-      if (st) {
-        st.segments = segments;
-        st.metaEls = metaEls;
-        finishRowReveal(st);
-      } else {
-        applyRowSegments(segments, total);
-        for (const m of metaEls) {
-          if (m) m.classList.remove('agyloom-meta-pending');
+  function schedulePinnedPlanSync(pinnedPlanSlot, nativePlanEl, planBody, planSig) {
+    if (!pinnedPlanSlot || !nativePlanEl || !planBody) return;
+    pinnedPlanSlot.__agyloomPendingPlan = { nativePlanEl, planBody, planSig };
+    pendingPinnedPlanSyncs.add(pinnedPlanSlot);
+    if (pinnedPlanRafId !== null) return;
+    pinnedPlanRafId = requestAnimationFrame(() => {
+      pinnedPlanRafId = null;
+      const batch = Array.from(pendingPinnedPlanSyncs);
+      pendingPinnedPlanSyncs.clear();
+      for (let i = 0; i < batch.length; i++) {
+        const slot = batch[i];
+        if (!slot.isConnected) continue;
+        const job = slot.__agyloomPendingPlan;
+        slot.__agyloomPendingPlan = null;
+        if (!job || !job.nativePlanEl?.isConnected || !job.planBody?.isConnected) continue;
+        if (slot.dataset.agyloomPlanSig !== job.planSig) continue;
+        const clone = job.nativePlanEl.cloneNode(true);
+        clone.removeAttribute('data-agyloom-native-hidden');
+        clone.setAttribute('data-agyloom-owned', '1');
+        clone.setAttribute('data-agyloom-pinned-plan', '1');
+        const descendants = clone.querySelectorAll('*');
+        for (let j = 0; j < descendants.length; j++) {
+          descendants[j].setAttribute('data-agyloom-owned', '1');
         }
+        job.planBody.replaceChildren(clone);
       }
-      return;
-    }
-
-    const combinedNew = segments.map(s => s.fullText || '').join('');
-    if (!st) {
-      const isHiddenPending = hostEl.hasAttribute('data-agyloom-step-pending');
-      st = {
-        hostEl,
-        iconEl,
-        segments,
-        metaEls,
-        shown: 0,
-        budget: 0,
-        combinedTarget: combinedNew,
-        startAt: isHiddenPending ? Number.MAX_SAFE_INTEGER : performance.now() + 95,
-        inQueue: true
-      };
-      rowRevealStates.set(hostEl, st);
-      if (!isHiddenPending) triggerIconPop(iconEl);
-      for (const m of metaEls) {
-        if (m) {
-          m.classList.remove('agyloom-meta-ready');
-          m.classList.add('agyloom-meta-pending');
-        }
-      }
-      applyRowSegments(segments, 0);
-      rowLabelQueue.push(st);
-      ensureStreamTicker();
-      return;
-    }
-
-    // Existing row updated (e.g. timer tick or running -> finished): preserve typed prefix
-    const prevSlice = (st.combinedTarget || '').slice(0, st.shown);
-    let common = 0;
-    const maxLen = Math.min(prevSlice.length, combinedNew.length);
-    while (common < maxLen && prevSlice.charCodeAt(common) === combinedNew.charCodeAt(common)) {
-      common++;
-    }
-    st.segments = segments;
-    st.metaEls = metaEls;
-    st.combinedTarget = combinedNew;
-
-    if (!st.inQueue) {
-      if (combinedNew.length > common && (combinedNew.length - common) > 4 && shouldAnimate) {
-        st.shown = common;
-        st.startAt = performance.now() + 20;
-        st.inQueue = true;
-        applyRowSegments(segments, st.shown);
-        rowLabelQueue.push(st);
-        ensureStreamTicker();
-      } else {
-        finishRowReveal(st);
-      }
-    } else {
-      st.shown = Math.min(st.shown, common);
-      applyRowSegments(segments, st.shown);
-    }
+    });
   }
 
   function extractLatestThinkTopic(text) {
@@ -2165,7 +2109,6 @@
     const resolvedOpts = opts || respEl.__agyloomHideOpts || {};
     if (opts) respEl.__agyloomHideOpts = opts;
     const hiddenSteps = resolvedOpts.hiddenReplySteps instanceof Set ? resolvedOpts.hiddenReplySteps : null;
-    const pendingSteps = resolvedOpts.pendingReplySteps instanceof Set ? resolvedOpts.pendingReplySteps : null;
     const hiddenNativeNodes = resolvedOpts.hiddenNativeNodes instanceof Set ? resolvedOpts.hiddenNativeNodes : null;
     const hideStepPlan = Boolean(resolvedOpts.hideStepPlan);
 
@@ -2178,7 +2121,7 @@
       if (isInsideCollapsibleBody(node)) return;
       const stepEl = node.closest('[data-step-index]');
       const idx = stepEl?.getAttribute('data-step-index');
-      if (hiddenSteps && idx && hiddenSteps.has(String(idx)) && !(pendingSteps && pendingSteps.has(String(idx)))) return;
+      if (hiddenSteps && idx && hiddenSteps.has(String(idx))) return;
       if (node.matches('[data-testid="planner-response-text"], [data-markdown-root]')) {
         node.removeAttribute('data-agyloom-native-hidden');
       }
@@ -2187,7 +2130,7 @@
     // Ensure non-hidden steps that contain preserved reply content are not themselves hidden
     stepList.querySelectorAll('[data-step-index]').forEach((stepNode) => {
       const idx = stepNode.getAttribute('data-step-index');
-      if (hiddenSteps && idx && hiddenSteps.has(String(idx)) && !(pendingSteps && pendingSteps.has(String(idx)))) return;
+      if (hiddenSteps && idx && hiddenSteps.has(String(idx))) return;
       if (isInsideCollapsibleBody(stepNode)) return;
       if (stepNode.hasAttribute('data-agyloom-native-hidden') && containsFinalReply(stepNode, hiddenSteps)) {
         stepNode.removeAttribute('data-agyloom-native-hidden');
@@ -2206,7 +2149,6 @@
       stepList.querySelectorAll('[data-step-index]').forEach((stepNode) => {
         const idx = stepNode.getAttribute('data-step-index');
         if (!idx || !hiddenSteps.has(String(idx))) return;
-        if (pendingSteps && pendingSteps.has(String(idx))) return;
         const pr = stepNode.querySelector('[data-testid="planner-response-text"]') || stepNode;
         if (!containsInteractivePrompt(pr)) {
           pr.setAttribute('data-agyloom-native-hidden', '1');
@@ -2350,30 +2292,14 @@
     }
   }
 
-  function renderToolItemNode(item, ts, shouldAnimateNew, parentEl) {
-    let isNewToolEl = false;
+  function renderToolItemNode(item, ts, parentEl) {
     let itemEl = ts.bodyEls.get(item.id);
     if (!itemEl) {
-      isNewToolEl = true;
       itemEl = document.createElement('div');
       itemEl.className = 'agyloom-tool-item';
       itemEl.setAttribute('data-agyloom-owned', '1');
       ts.bodyEls.set(item.id, itemEl);
       parentEl.appendChild(itemEl);
-
-      if (shouldAnimateNew && loomConfig.smoothStream && !queuedCustomSteps.has(itemEl)) {
-        queuedCustomSteps.add(itemEl);
-        const now = performance.now();
-        if (customStepQueue.length > 0 || (now - lastCustomStepRevealTs < 135)) {
-          itemEl.setAttribute('data-agyloom-step-pending', '1');
-          customStepQueue.push(itemEl);
-          ensureStreamTicker();
-        } else {
-          lastCustomStepRevealTs = now;
-          itemEl.setAttribute('data-agyloom-enter', '1');
-          setTimeout(() => itemEl.removeAttribute('data-agyloom-enter'), 260);
-        }
-      }
     }
 
     itemEl.__agyloomItem = item;
@@ -2429,24 +2355,20 @@
         rowBtn.appendChild(badge);
       }
 
-      const labelSegments = [];
-      const metaNodes = [];
-
       if (!(item.special === 'mcp' && !item.isRunning)) {
         const verbEl = document.createElement('span');
         verbEl.className = item.isRunning ? 'agyloom-tool-verb agyloom-shimmer-text' : 'agyloom-tool-verb';
+        verbEl.textContent = item.verb || '';
         rowBtn.appendChild(verbEl);
-        labelSegments.push({ el: verbEl, fullText: item.verb });
       }
 
       const targetEl = document.createElement('span');
       targetEl.className = item.isRunning ? 'agyloom-tool-target agyloom-shimmer-text' : 'agyloom-tool-target';
+      targetEl.textContent = item.target || '';
       rowBtn.appendChild(targetEl);
-      labelSegments.push({ el: targetEl, fullText: item.target });
 
       const rightWrap = document.createElement('span');
       rightWrap.className = 'agyloom-tool-meta-right';
-      metaNodes.push(rightWrap);
 
       if (item.diffStats && (item.diffStats.add > 0 || item.diffStats.del > 0)) {
         const diffEl = document.createElement('span');
@@ -2494,8 +2416,6 @@
 
       if (rightWrap.childNodes.length > 0) rowBtn.appendChild(rightWrap);
       itemEl.appendChild(rowBtn);
-
-      syncOrAnimateRowLabel(itemEl, iconBox, labelSegments, metaNodes, shouldAnimateNew && isNewToolEl);
 
       if (isCardOpen) {
         syncLazyToolCard(itemEl, item, true);
@@ -2654,7 +2574,7 @@
     }
 
     if (byKind.size === 0) {
-      addKind('thinking', textQueue.length > 0 ? 'Writing response' : 'Model reasoning');
+      addKind('thinking', 'Model reasoning');
     }
 
     return Array.from(byKind.values()).map(item => ({
@@ -2665,7 +2585,6 @@
 
   function reconcileChainBody(bodyEl, chainPhases, ts, isLatestTurn, isStreamingNow) {
     // Reconcile Schema B Two-Column Tree (Left: Trunk = Thought + Direct Tools, Right: Derived Follow-up Branches)
-    const shouldAnimateNew = (performance.now() - mountedAt > 400) && isLatestTurn && isStreamingNow;
     const validIds = new Set();
 
     const treeUnits = [];
@@ -2737,9 +2656,8 @@
               ts.collapsedThinks.delete(phase.id);
               phaseEl.setAttribute('data-think-open', '1');
               const tObj = ts.thinkStreams.get(phase.id);
-              if (tObj && !tObj.inQueue && tObj.targetText) {
+              if (tObj && tObj.targetText) {
                 renderThinkingProse(proseEl, tObj.targetText);
-                tObj.shownLen = tObj.targetText.length;
               }
               scheduleTreeBalance(bodyEl);
             } else {
@@ -2761,17 +2679,10 @@
           phaseEl.appendChild(thinkBar);
           phaseEl.appendChild(proseWrap);
 
-          if (shouldAnimateNew && phase.isStreaming && isOpen) {
-            const tObj = { containerEl: proseEl, targetText: phase.thinkingText, shownLen: 0, inQueue: true };
-            ts.thinkStreams.set(phase.id, tObj);
-            customThinkQueue.push(tObj);
-            ensureStreamTicker();
-          } else {
-            if (isOpen) {
-              renderThinkingProse(proseEl, phase.thinkingText);
-            }
-            ts.thinkStreams.set(phase.id, { containerEl: proseEl, targetText: phase.thinkingText, shownLen: phase.thinkingText.length, inQueue: false });
+          if (isOpen) {
+            renderThinkingProse(proseEl, phase.thinkingText);
           }
+          ts.thinkStreams.set(phase.id, { containerEl: proseEl, targetText: phase.thinkingText });
         } else {
           const silentHead = document.createElement('div');
           silentHead.className = 'agyloom-phase-silent-head';
@@ -2795,7 +2706,7 @@
 
       // Fast-path skip for already-finished unchanged phases
       const tObjStream = phase.hasThinking ? ts.thinkStreams.get(phase.id) : null;
-      const isPhaseVisuallyStreaming = Boolean(phase.isStreaming || tObjStream?.inQueue);
+      const isPhaseVisuallyStreaming = Boolean(phase.isStreaming);
       const anyChildRunning = phase.children.some(c => c.isRunning);
       const isOpenThink = !ts.collapsedThinks.has(phase.id);
       if (!isNewPhaseEl && !isPhaseVisuallyStreaming && !anyChildRunning) {
@@ -2836,15 +2747,8 @@
         const titleSpan = phaseEl.querySelector('.agyloom-think-head > .agyloom-think-title');
         const subSpan = phaseEl.querySelector('.agyloom-think-head > .agyloom-think-sub');
         if (titleSpan) {
-          if (phase.isStreaming) titleSpan.classList.add('agyloom-shimmer-text');
-          else titleSpan.classList.remove('agyloom-shimmer-text');
-          syncOrAnimateRowLabel(
-            phaseEl,
-            iconWrap,
-            [{ el: titleSpan, fullText: thinkLabel }],
-            subSpan ? [subSpan] : [],
-            shouldAnimateNew && isNewPhaseEl
-          );
+          titleSpan.classList.toggle('agyloom-shimmer-text', Boolean(phase.isStreaming));
+          if (titleSpan.textContent !== thinkLabel) titleSpan.textContent = thinkLabel;
         }
         if (subSpan && subSpan.textContent !== subText) subSpan.textContent = subText;
 
@@ -2852,17 +2756,7 @@
         if (tObj && tObj.targetText !== phase.thinkingText) {
           bodyStructureChanged = true;
           tObj.targetText = phase.thinkingText;
-          if (!isOpenThink) {
-            tObj.inQueue = false;
-            tObj.shownLen = phase.thinkingText.length;
-          } else if (shouldAnimateNew) {
-            if (!tObj.inQueue) {
-              tObj.inQueue = true;
-              customThinkQueue.push(tObj);
-            }
-            ensureStreamTicker();
-          } else {
-            tObj.shownLen = phase.thinkingText.length;
+          if (isOpenThink) {
             renderThinkingProse(tObj.containerEl, phase.thinkingText);
           }
         }
@@ -2902,7 +2796,7 @@
           if (childrenEl.style.display !== '') childrenEl.style.display = '';
           for (const childItem of phase.children) {
             validIds.add(childItem.id);
-            renderToolItemNode(childItem, ts, shouldAnimateNew, childrenEl);
+            renderToolItemNode(childItem, ts, childrenEl);
           }
         }
       }
@@ -2992,55 +2886,6 @@
     }
   }
 
-  function getDurableReplyText(respEl, seg) {
-    const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
-    if (!stepList || !seg) return null;
-    let node = null;
-    if (seg.responseStepIndex !== null && seg.responseStepIndex !== undefined) {
-      node = stepList.querySelector(`[data-step-index="${CSS.escape(String(seg.responseStepIndex))}"]`);
-      if (!node) {
-        const stepIndex = Number(seg.responseStepIndex);
-        const maxNode = Array.from(stepList.querySelectorAll('[data-step-index]'))
-          .filter(n => Number(n.getAttribute('data-step-index')) <= stepIndex && !isInsideCollapsibleBody(n))
-          .sort((a, b) => Number(b.getAttribute('data-step-index')) - Number(a.getAttribute('data-step-index')))[0];
-        if (maxNode) node = maxNode;
-      }
-    }
-    if (!node) {
-      for (let k = stepList.children.length - 1; k >= 0; k--) {
-        const ch = stepList.children[k];
-        if (ch.hasAttribute('data-agyloom-owned')) continue;
-        if (isInsideCollapsibleBody(ch)) continue;
-        if ((ch.textContent || '').trim().length > 0) {
-          node = ch;
-          break;
-        }
-      }
-    }
-    if (!node) return null;
-    const collectText = (el) => {
-      const out = [];
-      const walk = (n) => {
-        if (!n) return;
-        if (n.nodeType === 3) {
-          if (n.nodeValue && n.nodeValue.trim()) out.push(n.nodeValue);
-          return;
-        }
-        if (n.nodeType !== 1) return;
-        if (n.hasAttribute?.('data-agyloom-owned')) return;
-        if (n.hasAttribute?.('data-agyloom-native-hidden') && !n.hasAttribute('data-testid')) return;
-        if (n.getAttribute?.('data-agyloom-reveal') === 'pending') return;
-        if (isInsideCollapsibleBody(n)) return;
-        if (n.matches('button, [data-testid="step-plan"], [data-testid="step-plan-chip"]')) return;
-        for (const c of n.childNodes) walk(c);
-      };
-      walk(el);
-      return out.join('').trim();
-    };
-    const text = collectText(node);
-    return text || null;
-  }
-
   function renderTurnTimeline(respEl, model, isLatestTurn, isStreamingNow) {
     const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
     if (!stepList) return;
@@ -3085,7 +2930,7 @@
 
     const findNativeReplyCandidate = (cand) => {
       if (cand.responseStepIndex !== null && cand.responseStepIndex !== undefined) {
-        const candStepNode = stepList.querySelector(`[data-step-index="${CSS.escape(String(cand.responseStepIndex))}"]`);
+        const candStepNode = stepList.querySelector(`[data-step-index="${escapeSelectorId(cand.responseStepIndex)}"]`);
         if (candStepNode && !isInsideCollapsibleBody(candStepNode)) {
           if (candStepNode.parentElement === stepList) {
             return candStepNode;
@@ -3145,9 +2990,6 @@
     const nativePlanEl = stepList.querySelector('[data-testid="step-plan"]');
     const hasNativePlan = Boolean(nativePlanEl);
 
-    // Two-stage pending mechanism to prevent final reply being prematurely hidden when streaming ends
-    const prevHiddenSet = (respEl.__agyloomHideOpts && respEl.__agyloomHideOpts.hiddenReplySteps instanceof Set) ? respEl.__agyloomHideOpts.hiddenReplySteps : null;
-    const { pending: pendingReplySteps } = resolveTwoStagePending(prevHiddenSet, hiddenReplySteps, model);
     const stripMarkdownToPlain = (md) => String(md || '')
       .replace(/```[^\n]*\n?/g, '')
       .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
@@ -3165,7 +3007,7 @@
         seg.responseStepIndex !== null &&
         seg.responseStepIndex !== undefined &&
         (node.getAttribute('data-step-index') === String(seg.responseStepIndex) ||
-          node.querySelector(`[data-step-index="${CSS.escape(String(seg.responseStepIndex))}"]`))
+          node.querySelector(`[data-step-index="${escapeSelectorId(seg.responseStepIndex)}"]`))
       );
       const targets = node.querySelectorAll('[data-testid="planner-response-text"], [data-markdown-root]');
       const candidates = targets.length > 0 ? targets : [node];
@@ -3174,8 +3016,6 @@
         // Ignore our own stale data-agyloom-native-hidden on node itself (we will unhide it immediately when keeping native)
         const hiddenAnc = pr.closest('[data-agyloom-native-hidden="1"]');
         if (hiddenAnc && hiddenAnc !== node && !node.contains(hiddenAnc)) continue;
-        if (pr.getAttribute('data-agyloom-reveal') === 'pending') continue;
-        if (pr.querySelector('[data-agyloom-reveal="pending"]')) continue;
         const renderedPlain = stripMarkdownToPlain(pr.textContent || '');
         if (!renderedPlain) continue;
         // Exact step-index native node with real rendered text is always the genuine Antigravity reply
@@ -3200,9 +3040,6 @@
       nativeKeptNode.querySelectorAll('[data-agyloom-native-hidden="1"]').forEach((el) => {
         if (!isInsideCollapsibleBody(el)) el.removeAttribute('data-agyloom-native-hidden');
       });
-      if (!turnIsRunning && replyVisibleNow && nativeKeptReplySeg) {
-        pendingReplySteps.delete(String(nativeKeptReplySeg.responseStepIndex));
-      }
     } else {
       if (nativeKeptNode) {
         nativeKeptNode.setAttribute('data-agyloom-native-hidden', '1');
@@ -3211,12 +3048,9 @@
         nativeKeptNode = null;
         nativeKeptReplySeg = null;
       }
-      if (!turnIsRunning) {
-        pendingReplySteps.clear();
-      }
     }
 
-    respEl.__agyloomHideOpts = { hideStepPlan: hasNativePlan, hiddenReplySteps, pendingReplySteps };
+    respEl.__agyloomHideOpts = { hideStepPlan: hasNativePlan, hiddenReplySteps };
     markNativeHidden(respEl, respEl.__agyloomHideOpts);
 
     // Reconcile top Sticky Dock (Header 2 lines + Pinned Step Plan)
@@ -3355,11 +3189,12 @@
         }
 
         const planOpen = !ts.planCollapsed;
-        pinnedPlanSlot.setAttribute('data-plan-open', planOpen ? '1' : '0');
-        planToggle.setAttribute('aria-expanded', planOpen ? 'true' : 'false');
-        planToggle.title = planOpen ? 'Click to collapse step plan' : 'Click to expand step plan';
-        planToggle.setAttribute('data-running', hasRunningPlan ? '1' : '0');
-        planToggle.setAttribute('data-done', allStepsDone ? '1' : '0');
+        setAttrIfChanged(pinnedPlanSlot, 'data-plan-open', planOpen ? '1' : '0');
+        setAttrIfChanged(planToggle, 'aria-expanded', planOpen ? 'true' : 'false');
+        const nextPlanTitle = planOpen ? 'Click to collapse step plan' : 'Click to expand step plan';
+        if (planToggle.title !== nextPlanTitle) planToggle.title = nextPlanTitle;
+        setAttrIfChanged(planToggle, 'data-running', hasRunningPlan ? '1' : '0');
+        setAttrIfChanged(planToggle, 'data-done', allStepsDone ? '1' : '0');
 
         const countEl = planToggle.querySelector('.agyloom-plan-count');
         const curEl = planToggle.querySelector('.agyloom-plan-current');
@@ -3370,14 +3205,11 @@
 
         if (pinnedPlanSlot.dataset.agyloomPlanSig !== planSig) {
           pinnedPlanSlot.dataset.agyloomPlanSig = planSig;
-          const clone = nativePlanEl.cloneNode(true);
-          clone.removeAttribute('data-agyloom-native-hidden');
-          clone.setAttribute('data-agyloom-owned', '1');
-          clone.setAttribute('data-agyloom-pinned-plan', '1');
-          clone.querySelectorAll('*').forEach(n => n.setAttribute('data-agyloom-owned', '1'));
-          planBody.replaceChildren(clone);
+          schedulePinnedPlanSync(pinnedPlanSlot, nativePlanEl, planBody, planSig);
         }
       } else if (pinnedPlanSlot.childElementCount > 0) {
+        pendingPinnedPlanSyncs.delete(pinnedPlanSlot);
+        pinnedPlanSlot.__agyloomPendingPlan = null;
         pinnedPlanSlot.replaceChildren();
         pinnedPlanSlot.removeAttribute('data-plan-open');
         delete pinnedPlanSlot.dataset.agyloomPlanSig;
@@ -3403,23 +3235,11 @@
       !hasRunningPhase &&
       !hasRunningTool &&
       !hasWaitingInput &&
-      customStepQueue.length === 0 &&
       (model.hasFinalReplyText || (!isStreamingNow && hasFinalReplyInDom))
     );
 
     if (loomConfig.collapseOnReply && chainFinishedAndReplying && !ts.userInteractedExpanded && !ts.autoCollapsedOnReply) {
       persistTurnExpanded(ts, false, { autoCollapse: true });
-      if (ts.segmentStates) {
-        ts.segmentStates.forEach((segTs) => {
-          segTs.thinkStreams.forEach((tObj) => {
-            if (tObj.inQueue) {
-              tObj.inQueue = false;
-              tObj.shownLen = tObj.targetText.length;
-              if (tObj.containerEl?.isConnected) renderThinkingProse(tObj.containerEl, tObj.targetText);
-            }
-          });
-        });
-      }
     } else if ((hasRunningPhase || hasRunningTool) && ts.autoCollapsedOnReply && !ts.userInteractedExpanded) {
       persistTurnExpanded(ts, loomConfig.defaultExpanded ? isLatestTurn : false, { autoCollapse: false });
     }
@@ -3437,18 +3257,15 @@
 
     const existingFilter = headerRow.querySelector('.agyloom-filter-btn');
     if (existingFilter) {
-      existingFilter.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
+      setAttrIfChanged(existingFilter, 'data-active', ts.toolsOnly ? '1' : '0');
     }
 
-    const hasBufferedReveal = isLatestTurn && (
-      textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0 || rowLabelQueue.length > 0
-    );
-    const isDisplayRunning = Boolean(isTurnRunning || hasBufferedReveal);
-    dock.setAttribute('data-running', (isDisplayRunning || hasWaitingInput || hasRunningPlan) ? '1' : '0');
+    const isDisplayRunning = isTurnRunning;
+    setAttrIfChanged(dock, 'data-running', (isDisplayRunning || hasWaitingInput || hasRunningPlan) ? '1' : '0');
 
     if (taskBanner) {
-      taskBanner.setAttribute('data-running', (isDisplayRunning || hasWaitingInput) ? '1' : '0');
-      taskBanner.setAttribute('data-waiting', hasWaitingInput ? '1' : '0');
+      setAttrIfChanged(taskBanner, 'data-running', (isDisplayRunning || hasWaitingInput) ? '1' : '0');
+      setAttrIfChanged(taskBanner, 'data-waiting', hasWaitingInput ? '1' : '0');
 
       const activeKinds = isLatestTurn
         ? collectActiveIndicators(model, isDisplayRunning, hasWaitingInput)
@@ -3653,7 +3470,7 @@
               persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
               rerenderCurrentTurnNow();
             }
-            const targets = respEl.querySelectorAll(`.agyloom-tool-item[data-special-key="${CSS.escape(sp.key)}"]`);
+            const targets = respEl.querySelectorAll(`.agyloom-tool-item[data-special-key="${escapeSelectorId(sp.key)}"]`);
             if (targets.length) {
               targets[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
               for (const el of targets) {
@@ -3701,7 +3518,7 @@
 
       if (seg.type === 'reply') {
         const segId = seg.id;
-        let replyEl = respEl.querySelector(`:scope > .agyloom-standalone-reply[data-agyloom-seg-id="${CSS.escape(segId)}"]`);
+        let replyEl = respEl.querySelector(`:scope > .agyloom-standalone-reply[data-agyloom-seg-id="${escapeSelectorId(segId)}"]`);
         if (!replyEl) {
           replyEl = document.createElement('div');
           replyEl.className = 'agyloom-standalone-reply';
@@ -3710,7 +3527,7 @@
         }
         let nativeReply = null;
         if (seg.responseStepIndex !== null && seg.responseStepIndex !== undefined) {
-          const stepNode = stepList.querySelector(`[data-step-index="${CSS.escape(String(seg.responseStepIndex))}"]`);
+          const stepNode = stepList.querySelector(`[data-step-index="${escapeSelectorId(seg.responseStepIndex)}"]`);
           if (stepNode && !isInsideCollapsibleBody(stepNode)) {
             nativeReply = stepNode.querySelector('[data-testid="planner-response-text"]') ||
               (stepNode.querySelector('[data-markdown-root]') ? stepNode : null);
@@ -3752,7 +3569,7 @@
       const chainKey = `chain_${chainCount}_${seg.phases[0]?.id || sIdx}`;
       chainCount++;
 
-      let cRoot = respEl.querySelector(`:scope > .agyloom-chain-root[data-agyloom-seg-id="${CSS.escape(chainKey)}"]`);
+      let cRoot = respEl.querySelector(`:scope > .agyloom-chain-root[data-agyloom-seg-id="${escapeSelectorId(chainKey)}"]`);
       let cBody;
       if (!cRoot) {
         cRoot = document.createElement('div');
@@ -3879,9 +3696,11 @@
 
   function teardownLoomChains() {
     saveScrollSnapshot();
-    if (typeof flushAllBufferedText === 'function') {
-      flushAllBufferedText();
+    if (pinnedPlanRafId !== null) {
+      cancelAnimationFrame(pinnedPlanRafId);
+      pinnedPlanRafId = null;
     }
+    pendingPinnedPlanSyncs.clear();
     if (sharedBodyResizeObserver) {
       observedChainBodies.forEach(b => { try { sharedBodyResizeObserver.unobserve(b); } catch (_) {} });
       observedChainBodies.clear();
@@ -3915,10 +3734,6 @@
     cachedSnapshot = null;
     persistConfigLocal(loomConfig);
     document.documentElement.setAttribute('data-agyloom-mode', loomEnabled ? 'enhanced' : 'official');
-
-    if (!loomConfig.smoothStream && typeof flushAllBufferedText === 'function') {
-      flushAllBufferedText();
-    }
 
     if (prevCollapseOnReply !== loomConfig.collapseOnReply) {
       const responses = document.querySelectorAll('[data-testid="agent-response"]');
@@ -4003,7 +3818,7 @@
 
     cachedSnapshot = {
       injected: true,
-      version: '0.2.32-a',
+      version: '0.3.0',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4057,192 +3872,10 @@
     return { ok: false, reason: 'unknown_action' };
   }
 
-  function pruneTextQueueAndReleasePending() {
-    const activeBlocks = new Set();
-    for (let i = textQueue.length - 1; i >= 0; i--) {
-      const node = textQueue[i];
-      const st = textStates.get(node);
-      const isHiddenNode = !node || !node.isConnected || !st || st.shown >= st.target.length ||
-        node.closest?.('[data-agyloom-native-hidden="1"]') ||
-        isInsideCollapsibleBody(node.parentElement);
-      if (isHiddenNode) {
-        if (st) st.inQueue = false;
-        if (st && st.blockEl && st.blockEl.isConnected && st.blockEl.dataset.agyloomReveal === 'pending') {
-          st.blockEl.dataset.agyloomReveal = 'visible';
-        }
-        textQueue.splice(i, 1);
-      } else if (st.blockEl) {
-        activeBlocks.add(st.blockEl);
-      }
-    }
-    document.querySelectorAll('[data-agyloom-reveal="pending"]').forEach((el) => {
-      if (!activeBlocks.has(el)) {
-        el.dataset.agyloomReveal = 'visible';
-      }
-    });
-    if (textQueue.length > 0 && !streamRafId) {
-      ensureStreamTicker();
-    }
-    return activeBlocks;
-  }
-
-  function resolveTwoStagePending(prevHidden, nextHidden, model) {
-    const pending = new Set();
-    if (!prevHidden || prevHidden.size === 0) return { pending, releaseAll: true };
-    for (const idx of prevHidden) {
-      if (!nextHidden.has(idx)) {
-        pending.add(idx);
-      }
-    }
-    return { pending, releaseAll: false };
-  }
-
   const dirtyResponses = new Set();
   let stickBottomRafId = null;
-
-  function computeFastTurnSig(respEl, stepListEl, steps, isLatest, isTurnRunning) {
-    const ts = turnStates.get(respEl);
-    const len = Array.isArray(steps) ? steps.length : 0;
-    const lastSt = len > 0 ? steps[len - 1] : null;
-    const lastThinkLen = lastSt?.step?.value?.thinking?.length || 0;
-    const lastRespLen = (lastSt?.step?.value?.response || lastSt?.step?.value?.modifiedResponse || '').length;
-    const lastStatus = lastSt?.status ?? '';
-    const lastTcLen = lastSt?.step?.value?.toolCalls?.length || 0;
-    const hasReplaced = respEl.getAttribute('data-agyloom-replaced-turn') === '1' ? 1 : 0;
-    const childCount = stepListEl ? stepListEl.childElementCount : 0;
-    return `${configVersion}|${isLatest ? 1 : 0}|${isTurnRunning ? 1 : 0}|${hasReplaced}|${len}|${lastStatus}|${lastThinkLen}|${lastRespLen}|${lastTcLen}|${childCount}|${ts ? (ts.expanded ? 1 : 0) : -1}|${ts ? (ts.toolsOnly ? 1 : 0) : -1}|${ts ? (ts.planCollapsed ? 1 : 0) : -1}`;
-  }
-
-  function syncAll(forceAll = false) {
-    syncTheme(false);
-    if (!loomEnabled) return;
-
-    const vp = getViewport();
-    const responses = document.querySelectorAll('[data-testid="agent-response"]');
-    const lastIdx = responses.length - 1;
-    const lastResp = lastIdx >= 0 ? responses[lastIdx] : null;
-    const trajMeta = getTrajectoryMetaForResponse(lastResp);
-    const nextCascadeId = trajMeta?.cascadeId || null;
-
-    if ((vp && lastViewportEl && vp !== lastViewportEl) || (nextCascadeId && lastCascadeId && nextCascadeId !== lastCascadeId)) {
-      flushAllBufferedText();
-      userScrolledUp = false;
-      renderedScrollTop = null;
-      forceAll = true;
-    }
-    if (vp) lastViewportEl = vp;
-    if (nextCascadeId) lastCascadeId = nextCascadeId;
-
-    const streaming = isActivelyStreaming();
-    const hasTrajRunning = Boolean(
-      trajMeta && (
-        trajMeta.isRunning === true ||
-        trajMeta.status === 2 ||
-        (Array.isArray(trajMeta.pendingUserInputs) && trajMeta.pendingUserInputs.length > 0)
-      )
-    );
-    if (textQueue.length > 0 || document.querySelector('[data-agyloom-reveal="pending"]')) {
-      pruneTextQueueAndReleasePending();
-    }
-
-    let wasNearBottom = false;
-    let measuredScroll = false;
-    let anyTurnUpdated = false;
-    const hasActiveQueue = textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0;
-
-    const ensureScrollBaseline = () => {
-      if (measuredScroll || !vp || userScrolledUp || isApplyingOwnScroll || hasActiveQueue) return;
-      measuredScroll = true;
-      wasNearBottom = (vp.scrollHeight - vp.clientHeight - vp.scrollTop < 64);
-    };
-
-    for (let i = 0; i < responses.length; i++) {
-      const respEl = responses[i];
-      const isLatest = i === lastIdx;
-      const isDirty = forceAll || dirtyResponses.has(respEl);
-      dirtyResponses.delete(respEl);
-
-      // Ultra-fast O(1) skip for historical completed turns that were not mutated
-      if (!isLatest && !isDirty && respEl.__agyloomTurnSig && respEl.__agyloomCachedModel && respEl.getAttribute('data-agyloom-replaced-turn') === '1') {
-        const tsPrev = turnStates.get(respEl);
-        if (tsPrev && respEl.__agyloomLastExpanded === tsPrev.expanded && respEl.__agyloomLastToolsOnly === tsPrev.toolsOnly && respEl.__agyloomLastPlanCollapsed === tsPrev.planCollapsed && respEl.__agyloomLastCfgVer === configVersion) {
-          continue;
-        }
-      }
-
-      const stepListEl = respEl.querySelector(':scope > [data-step-list="true"]');
-      const { steps, anchorBtn, anchors } = extractStepsForResponse(respEl);
-      const hasRunningStep = isLatest && Array.isArray(steps) && steps.some(st => st?.status === 1 || st?.status === 2);
-      const hasSpinner = isLatest && Boolean(stepListEl?.querySelector('[data-testid="status-loading-spinner"]'));
-      const isTurnRunning = isLatest && (streaming || hasRunningStep || hasTrajRunning || hasSpinner);
-
-      const fastSig = computeFastTurnSig(respEl, stepListEl, steps, isLatest, isTurnRunning);
-      if (!forceAll && !isTurnRunning && !isDirty && respEl.__agyloomTurnSig === fastSig && respEl.__agyloomCachedModel) {
-        continue;
-      }
-
-      ensureScrollBaseline();
-      anyTurnUpdated = true;
-      const model = parseStepsToModel(steps, anchorBtn, isTurnRunning, respEl, anchors);
-      respEl.__agyloomCachedModel = model;
-      renderTurnTimeline(respEl, model, isLatest, isTurnRunning);
-      enhanceAnsweredQuestionCards(respEl);
-
-      const tsAfter = turnStates.get(respEl);
-      respEl.__agyloomTurnSig = computeFastTurnSig(respEl, stepListEl, steps, isLatest, isTurnRunning);
-      respEl.__agyloomLastExpanded = tsAfter ? tsAfter.expanded : false;
-      respEl.__agyloomLastToolsOnly = tsAfter ? tsAfter.toolsOnly : false;
-      respEl.__agyloomLastPlanCollapsed = tsAfter ? tsAfter.planCollapsed : false;
-      respEl.__agyloomLastCfgVer = configVersion;
-    }
-
-    if (anyTurnUpdated) cachedSnapshot = null;
-
-    if (window.__agyLoomSavedScroll) {
-      restoreScrollSnapshot();
-    } else if (anyTurnUpdated && vp && wasNearBottom && !userScrolledUp && !isApplyingOwnScroll) {
-      const stillHasQueue = textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0;
-      if (!stillHasQueue && !stickBottomRafId) {
-        stickBottomRafId = requestAnimationFrame(() => {
-          stickBottomRafId = null;
-          if (userScrolledUp || isApplyingOwnScroll || !vp.isConnected) return;
-          if (textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0) return;
-          const nextBottom = Math.max(0, vp.scrollHeight - vp.clientHeight);
-          if (Math.abs(vp.scrollTop - nextBottom) > 2) {
-            isApplyingOwnScroll = true;
-            try {
-              vp.scrollTop = nextBottom;
-              renderedScrollTop = nextBottom;
-            } finally {
-              isApplyingOwnScroll = false;
-            }
-          }
-        });
-      }
-    }
-  }
-
-  // =========================================================================
-  // Unified Uniform-Speed Streaming Reveal (Custom Thinking + Final Reply)
-  // =========================================================================
-  const mountedAt = performance.now();
-  const textStates = new WeakMap();
-  const blockRevealed = new WeakMap();
-  const rootBlockSnapshots = new WeakMap();
-  const textQueue = [];
-
-  let isApplyingOwnWrite = false;
   let isApplyingOwnScroll = false;
-  let streamRafId = null;
-  let lastStreamTs = 0;
-  let charBudget = 0;
-  let thinkCharBudget = 0;
-  let smoothThinkRate = 0;
   let userScrolledUp = false;
-  let lastUserInputTs = 0;
-  let bypassScrollGlideUntil = 0;
-  let lastUserMsgCount = document.querySelectorAll('[data-testid="user-message"]').length;
-  let renderedScrollTop = null;
   let lastUrl = location.href;
   let lastViewportEl = document.querySelector('[data-testid="autoscroll-viewport"]');
   let lastCascadeId = getTrajectoryMetaForResponse(getLastAgentResponse())?.cascadeId || null;
@@ -4296,484 +3929,6 @@
     return document.querySelector('[data-testid="autoscroll-viewport"]');
   }
 
-  function isEligibleReplyContainer(node) {
-    const el = node.nodeType === 1 ? node : node.parentElement;
-    if (!el || !el.isConnected) return false;
-    if (isInsideCollapsibleBody(el)) return false;
-    if (el.closest('[data-agyloom-owned="1"], [data-agyloom-native-hidden="1"], [data-testid="thinking-collapsible-content"], [data-testid="thinking-collapsible-trigger"], [data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="ask-question-entry-readonly"], button, svg, style, script, textarea, input')) return false;
-    const lastResp = getLastAgentResponse();
-    if (!lastResp || !lastResp.contains(el)) return false;
-    return Boolean(el.closest('[data-markdown-root]'));
-  }
-
-  function findRevealBlock(el) {
-    if (!el) return null;
-    const block = el.closest('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, tr');
-    if (block && !block.hasAttribute('data-markdown-root')) return block;
-    return null;
-  }
-
-  function getBlockAlreadyRevealed(blockEl) {
-    if (!blockEl) return 0;
-    if (blockRevealed.has(blockEl)) return blockRevealed.get(blockEl);
-    const root = blockEl.closest('[data-markdown-root]');
-    if (!root) return 0;
-    const snaps = rootBlockSnapshots.get(root);
-    if (!snaps) return 0;
-    const idx = Array.from(root.children).indexOf(blockEl);
-    const prefix = (blockEl.textContent || '').trim().slice(0, 12);
-    if (idx >= 0 && snaps[idx] && snaps[idx].tag === blockEl.tagName && prefix && snaps[idx].prefix === prefix) {
-      blockRevealed.set(blockEl, snaps[idx].revealed);
-      return snaps[idx].revealed;
-    }
-    return 0;
-  }
-
-  function recordBlockProgress(blockEl, deltaChars) {
-    if (!blockEl || deltaChars <= 0) return;
-    const next = (blockRevealed.get(blockEl) || 0) + deltaChars;
-    blockRevealed.set(blockEl, next);
-    const root = blockEl.closest('[data-markdown-root]');
-    if (!root) return;
-    const idx = Array.from(root.children).indexOf(blockEl);
-    if (idx < 0) return;
-    let snaps = rootBlockSnapshots.get(root);
-    if (!snaps) {
-      snaps = [];
-      rootBlockSnapshots.set(root, snaps);
-    }
-    const prefix = (blockEl.textContent || '').trim().slice(0, 12);
-    snaps[idx] = { tag: blockEl.tagName, prefix, revealed: next };
-  }
-
-  function enqueueTextNode(textNode, targetText, initialShown, markBlockPending) {
-    if (!textNode || !textNode.isConnected) return;
-    let state = textStates.get(textNode);
-    const blockEl = findRevealBlock(textNode.parentElement);
-    const isCode = Boolean(textNode.parentElement?.closest('pre, code'));
-
-    if (!state) {
-      state = {
-        target: targetText,
-        shown: Math.max(0, Math.min(initialShown, targetText.length)),
-        inQueue: false,
-        blockEl,
-        isCode,
-        lastWrittenValue: null
-      };
-      textStates.set(textNode, state);
-    } else {
-      const prevPrefix = state.target.slice(0, state.shown);
-      if (!targetText.startsWith(prevPrefix)) {
-        let common = 0;
-        const maxLen = Math.min(prevPrefix.length, targetText.length);
-        while (common < maxLen && prevPrefix.charCodeAt(common) === targetText.charCodeAt(common)) {
-          common++;
-        }
-        state.shown = common;
-      }
-      state.target = targetText;
-      if (blockEl && !state.blockEl) state.blockEl = blockEl;
-    }
-
-    if (state.shown >= state.target.length) {
-      if (state.blockEl && state.blockEl.dataset.agyloomReveal === 'pending') {
-        state.blockEl.dataset.agyloomReveal = 'visible';
-      }
-      return;
-    }
-
-    if (markBlockPending && state.blockEl && state.shown === 0 && !state.blockEl.dataset.agyloomReveal && textQueue.length > 0) {
-      state.blockEl.dataset.agyloomReveal = 'pending';
-    }
-
-    const initialSlice = state.target.slice(0, state.shown);
-    state.lastWrittenValue = initialSlice;
-    isApplyingOwnWrite = true;
-    try {
-      textNode.nodeValue = initialSlice;
-    } finally {
-      isApplyingOwnWrite = false;
-    }
-
-    if (!state.inQueue) {
-      state.inQueue = true;
-      textQueue.push(textNode);
-    }
-    ensureStreamTicker();
-  }
-
-  function collectTextNodes(rootNode) {
-    const nodes = [];
-    if (rootNode.nodeType === 3) {
-      if (rootNode.nodeValue && rootNode.nodeValue.length > 0) nodes.push(rootNode);
-      return nodes;
-    }
-    if (rootNode.nodeType !== 1) return nodes;
-    if (rootNode.matches?.('[data-agyloom-owned="1"], button, svg, style, script')) return nodes;
-
-    const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT, {
-      acceptNode(n) {
-        if (!n.nodeValue || n.nodeValue.length === 0) return NodeFilter.FILTER_REJECT;
-        const p = n.parentElement;
-        if (!p || p.closest('[data-agyloom-owned="1"], button, svg, style, script')) return NodeFilter.FILTER_REJECT;
-        return NodeFilter.FILTER_ACCEPT;
-      }
-    });
-    let cur;
-    while ((cur = walker.nextNode())) nodes.push(cur);
-    return nodes;
-  }
-
-  function enqueueAddedSubtree(added) {
-    const texts = collectTextNodes(added);
-    if (!texts.length) return;
-    const blockOffsets = new Map();
-    for (const tn of texts) {
-      const full = tn.nodeValue || '';
-      const blockEl = findRevealBlock(tn.parentElement);
-      let skip = 0;
-      if (blockEl) {
-        if (!blockOffsets.has(blockEl)) {
-          blockOffsets.set(blockEl, getBlockAlreadyRevealed(blockEl));
-        }
-        const remSkip = blockOffsets.get(blockEl);
-        if (remSkip > 0) {
-          skip = Math.min(full.length, remSkip);
-          blockOffsets.set(blockEl, remSkip - skip);
-        }
-      }
-      if (full.length > skip) {
-        enqueueTextNode(tn, full, skip, skip === 0);
-      }
-    }
-  }
-
-  function advanceByCodePoints(str, startIdx, count) {
-    let idx = startIdx;
-    let steps = 0;
-    while (idx < str.length && steps < count) {
-      const code = str.charCodeAt(idx);
-      idx += (code >= 0xD800 && code <= 0xDBFF && idx + 1 < str.length) ? 2 : 1;
-      steps++;
-    }
-    return idx;
-  }
-
-  function smoothScrollStep(dt) {
-    const now = performance.now();
-    if (userScrolledUp || (now - lastUserInputTs < 450) || now < bypassScrollGlideUntil) return false;
-    if (textQueue.length === 0 && customStepQueue.length === 0 && customThinkQueue.length === 0) return false;
-
-    const viewport = getViewport();
-    if (!viewport) return false;
-
-    const targetTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
-    if (renderedScrollTop === null) renderedScrollTop = viewport.scrollTop;
-
-    const diff = targetTop - renderedScrollTop;
-    if (diff <= 0.4) {
-      renderedScrollTop = targetTop;
-      return false;
-    }
-    if (diff > 360) {
-      renderedScrollTop = targetTop;
-      isApplyingOwnScroll = true;
-      try {
-        viewport.scrollTop = renderedScrollTop;
-      } finally {
-        isApplyingOwnScroll = false;
-      }
-      return false;
-    }
-
-    const alpha = 1 - Math.exp(-dt * 0.0095);
-    const maxStep = (dt / 16.67) * Math.max(5.2, Math.min(18, diff * 0.14));
-    const step = Math.min(diff, Math.max(0.75, Math.min(maxStep, diff * alpha)));
-    renderedScrollTop = Math.min(targetTop, renderedScrollTop + step);
-
-    isApplyingOwnScroll = true;
-    try {
-      viewport.scrollTop = renderedScrollTop;
-    } finally {
-      isApplyingOwnScroll = false;
-    }
-    return targetTop - renderedScrollTop > 0.6;
-  }
-
-  function streamTick(ts) {
-    streamRafId = null;
-
-    if (location.href !== lastUrl) {
-      lastUrl = location.href;
-      flushAllBufferedText();
-      return;
-    }
-
-    const dt = lastStreamTs ? Math.min(50, Math.max(4, ts - lastStreamTs)) : 16;
-    lastStreamTs = ts;
-    const streaming = isActivelyStreaming();
-
-    const stepInterval = streaming ? 135 : 75;
-    if (customStepQueue.length > 0) {
-      while (customStepQueue.length > 0 && !customStepQueue[0].isConnected) {
-        customStepQueue.shift();
-      }
-      if (customStepQueue.length > 0 && (ts - lastCustomStepRevealTs >= stepInterval)) {
-        const nextStep = customStepQueue.shift();
-        lastCustomStepRevealTs = ts;
-        nextStep.removeAttribute('data-agyloom-step-pending');
-        nextStep.setAttribute('data-agyloom-enter', '1');
-        setTimeout(() => nextStep.removeAttribute('data-agyloom-enter'), 260);
-        const rst = rowRevealStates.get(nextStep);
-        if (rst) {
-          triggerIconPop(rst.iconEl);
-          rst.startAt = performance.now() + 95;
-        }
-      }
-    }
-
-    for (let i = rowLabelQueue.length - 1; i >= 0; i--) {
-      const st = rowLabelQueue[i];
-      if (!st.hostEl.isConnected) {
-        st.inQueue = false;
-        rowLabelQueue.splice(i, 1);
-        continue;
-      }
-      if (performance.now() < st.startAt) continue;
-
-      const total = st.combinedTarget.length;
-      if (st.shown >= total) {
-        finishRowReveal(st);
-        rowLabelQueue.splice(i, 1);
-        continue;
-      }
-
-      const rate = Math.max(58, Math.min(125, 58 + total * 0.85));
-      st.budget += (rate * dt) / 1000;
-      const emit = Math.floor(st.budget);
-      if (emit > 0) {
-        st.budget -= emit;
-        st.shown = advanceByCodePoints(st.combinedTarget, st.shown, emit);
-        applyRowSegments(st.segments, st.shown);
-        if (st.shown >= total) {
-          finishRowReveal(st);
-          rowLabelQueue.splice(i, 1);
-        }
-      }
-    }
-
-    for (let i = customThinkQueue.length - 1; i >= 0; i--) {
-      const tObj = customThinkQueue[i];
-      if (!tObj.containerEl.isConnected || tObj.shownLen >= tObj.targetText.length) {
-        tObj.inQueue = false;
-        customThinkQueue.splice(i, 1);
-      }
-    }
-    if (customThinkQueue.length > 0) {
-      let totalThinkBacklog = 0;
-      for (let i = 0; i < customThinkQueue.length; i++) {
-        totalThinkBacklog += Math.max(0, customThinkQueue[i].targetText.length - customThinkQueue[i].shownLen);
-      }
-      const head = customThinkQueue[0];
-      const rem = head.targetText.length - head.shownLen;
-      const basis = Math.max(40, head.targetText.length, totalThinkBacklog);
-      const targetSec = Math.min(3.5, Math.max(1.3, 1.0 + Math.log10(basis / 40) * 1.45));
-      let desiredRate = basis / targetSec;
-      if (customThinkQueue.length > 1) {
-        desiredRate *= Math.min(1.8, 1 + (customThinkQueue.length - 1) * 0.35);
-      }
-      if (!streaming) {
-        desiredRate = Math.max(desiredRate * 1.35, rem / 1.4);
-      }
-      desiredRate = Math.max(65, Math.min(streaming ? 820 : 1200, desiredRate));
-      smoothThinkRate = smoothThinkRate
-        ? smoothThinkRate + (desiredRate - smoothThinkRate) * Math.min(1, dt / 120)
-        : desiredRate;
-
-      thinkCharBudget += (smoothThinkRate * dt) / 1000;
-      const emit = Math.floor(thinkCharBudget);
-      if (emit > 0) {
-        thinkCharBudget -= emit;
-        head.shownLen = advanceByCodePoints(head.targetText, head.shownLen, emit);
-        renderThinkingProse(head.containerEl, head.targetText.slice(0, head.shownLen));
-        if (head.shownLen >= head.targetText.length) {
-          head.inQueue = false;
-          customThinkQueue.shift();
-        }
-      }
-    } else {
-      thinkCharBudget = 0;
-      smoothThinkRate = 0;
-    }
-
-    let backlog = 0;
-    for (let i = textQueue.length - 1; i >= 0; i--) {
-      const node = textQueue[i];
-      const st = textStates.get(node);
-      const isHiddenNode = !node || !node.isConnected || !st || st.shown >= st.target.length ||
-        node.closest?.('[data-agyloom-native-hidden="1"]') ||
-        isInsideCollapsibleBody(node.parentElement);
-      if (isHiddenNode) {
-        if (st) st.inQueue = false;
-        if (st && st.blockEl && st.blockEl.isConnected && st.blockEl.dataset.agyloomReveal === 'pending') {
-          st.blockEl.dataset.agyloomReveal = 'visible';
-        }
-        textQueue.splice(i, 1);
-      } else {
-        backlog += (st.target.length - st.shown);
-      }
-    }
-
-    if (textQueue.length > 0) {
-      const headState = textStates.get(textQueue[0]);
-      const inCode = Boolean(headState?.isCode);
-      const baseRate = inCode ? 135 : (streaming ? 48 : 88);
-      const maxRate = inCode ? 200 : (streaming ? 92 : 140);
-      const rate = Math.min(maxRate, baseRate + Math.sqrt(backlog) * 1.9);
-
-      charBudget += (rate * dt) / 1000;
-      let toEmit = Math.floor(charBudget);
-      if (toEmit > 0) charBudget -= toEmit;
-
-      isApplyingOwnWrite = true;
-      try {
-        while (toEmit > 0 && textQueue.length > 0) {
-          const node = textQueue[0];
-          const st = textStates.get(node);
-          if (!node || !node.isConnected || !st) {
-            if (st) st.inQueue = false;
-            if (st && st.blockEl && st.blockEl.isConnected && st.blockEl.dataset.agyloomReveal === 'pending') {
-              st.blockEl.dataset.agyloomReveal = 'visible';
-            }
-            textQueue.shift();
-            continue;
-          }
-          if (node.closest?.('[data-agyloom-native-hidden="1"]') || isInsideCollapsibleBody(node.parentElement)) {
-            if (st) st.inQueue = false;
-            if (st && st.blockEl && st.blockEl.isConnected && st.blockEl.dataset.agyloomReveal === 'pending') {
-              st.blockEl.dataset.agyloomReveal = 'visible';
-            }
-            textQueue.shift();
-            continue;
-          }
-          if (st.blockEl && st.blockEl.dataset.agyloomReveal === 'pending') {
-            st.blockEl.dataset.agyloomReveal = 'visible';
-          }
-          const remaining = st.target.length - st.shown;
-          if (remaining <= toEmit) {
-            st.shown = st.target.length;
-            st.lastWrittenValue = st.target;
-            node.nodeValue = st.target;
-            recordBlockProgress(st.blockEl, remaining);
-            st.inQueue = false;
-            textQueue.shift();
-            toEmit -= remaining;
-          } else {
-            const nextIdx = advanceByCodePoints(st.target, st.shown, toEmit);
-            const delta = nextIdx - st.shown;
-            st.shown = nextIdx;
-            const slice = st.target.slice(0, st.shown);
-            st.lastWrittenValue = slice;
-            node.nodeValue = slice;
-            recordBlockProgress(st.blockEl, delta);
-            toEmit = 0;
-          }
-        }
-      } finally {
-        isApplyingOwnWrite = false;
-      }
-    } else {
-      charBudget = 0;
-      document.querySelectorAll('[data-agyloom-reveal="pending"]').forEach((el) => {
-        el.dataset.agyloomReveal = 'visible';
-      });
-    }
-
-    if (textQueue.length === 0 && !streaming) {
-      document.querySelectorAll('[data-agyloom-reveal="pending"]').forEach((el) => {
-        el.dataset.agyloomReveal = 'visible';
-      });
-    }
-
-    const stillScrolling = smoothScrollStep(dt);
-
-    if (textQueue.length > 0 || customStepQueue.length > 0 || customThinkQueue.length > 0 || rowLabelQueue.length > 0 || stillScrolling) {
-      streamRafId = requestAnimationFrame(streamTick);
-    } else {
-      lastStreamTs = 0;
-      renderedScrollTop = null;
-    smoothThinkRate = 0;
-    thinkCharBudget = 0;
-    }
-  }
-
-  function ensureStreamTicker() {
-    if (!streamRafId) {
-      lastStreamTs = 0;
-      const vp = getViewport();
-      if (vp && renderedScrollTop === null) renderedScrollTop = vp.scrollTop;
-      streamRafId = requestAnimationFrame(streamTick);
-    }
-  }
-
-  function flushAllBufferedText() {
-    if (streamRafId) {
-      cancelAnimationFrame(streamRafId);
-      streamRafId = null;
-    }
-    while (customStepQueue.length > 0) {
-      const s = customStepQueue.shift();
-      s.removeAttribute('data-agyloom-step-pending');
-    }
-    while (rowLabelQueue.length > 0) {
-      const st = rowLabelQueue.shift();
-      finishRowReveal(st);
-    }
-    while (customThinkQueue.length > 0) {
-      const t = customThinkQueue.shift();
-      t.inQueue = false;
-      t.shownLen = t.targetText.length;
-      if (t.containerEl.isConnected) renderThinkingProse(t.containerEl, t.targetText);
-    }
-    isApplyingOwnWrite = true;
-    try {
-      while (textQueue.length > 0) {
-        const node = textQueue.shift();
-        const st = textStates.get(node);
-        if (st) {
-          st.inQueue = false;
-          st.shown = st.target.length;
-          st.lastWrittenValue = st.target;
-          if (node.isConnected) node.nodeValue = st.target;
-          if (st.blockEl && st.blockEl.dataset.agyloomReveal === 'pending') {
-            st.blockEl.dataset.agyloomReveal = 'visible';
-          }
-        }
-      }
-    } finally {
-      isApplyingOwnWrite = false;
-    }
-    renderedScrollTop = null;
-    smoothThinkRate = 0;
-    thinkCharBudget = 0;
-    document.querySelectorAll('[data-agyloom-reveal]').forEach(el => el.removeAttribute('data-agyloom-reveal'));
-    document.querySelectorAll('[data-agyloom-step-pending]').forEach(el => el.removeAttribute('data-agyloom-step-pending'));
-  }
-
-  function triggerSendScrollBypass() {
-    bypassScrollGlideUntil = performance.now() + 900;
-    userScrolledUp = false;
-    renderedScrollTop = null;
-    smoothThinkRate = 0;
-    thinkCharBudget = 0;
-  }
-
-  function markUserScrollIntent(vp) {
-    lastUserInputTs = performance.now();
-    if (vp) renderedScrollTop = vp.scrollTop;
-  }
-
   function onWheel(e) {
     const thinkBox = e.target?.closest?.('.agyloom-think-prose[data-scrollable="1"]');
     if (thinkBox && thinkBox.scrollHeight > thinkBox.clientHeight) {
@@ -4785,71 +3940,126 @@
     }
     const vp = e.target?.closest?.('[data-testid="autoscroll-viewport"]');
     if (!vp) return;
-    markUserScrollIntent(vp);
     if (e.deltaY < -3) userScrolledUp = true;
     else if (e.deltaY > 0 && (vp.scrollHeight - vp.clientHeight - vp.scrollTop < 48)) userScrolledUp = false;
-  }
-
-  function onPointerOrTouchDown(e) {
-    const vp = e.target?.closest?.('[data-testid="autoscroll-viewport"], [data-testid="overlay-scrollbar"]');
-    if (vp) markUserScrollIntent(getViewport());
-  }
-
-  function onKeyDown(e) {
-    if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
-      const active = document.activeElement;
-      if (!active || active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' || active.isContentEditable) return;
-      markUserScrollIntent(getViewport());
-    }
-  }
-
-  function onSendAction(e) {
-    if (e.type === 'keydown') {
-      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
-      if (!e.target?.closest?.('[data-testid="agent-input-box"]')) return;
-      triggerSendScrollBypass();
-      return;
-    }
-    if (e.type === 'click') {
-      const btn = e.target?.closest?.('[data-testid="agent-input-box"] button');
-      if (btn && !btn.closest('[data-testid="add-context-button"], [data-testid="model-selector-trigger"], [data-testid="permissions-selector-trigger"], [data-testid="voice-start-button"]')) {
-        triggerSendScrollBypass();
-      }
-    }
   }
 
   function onScroll(e) {
     if (isApplyingOwnScroll) return;
     const vp = e.target;
     if (!vp || vp.dataset?.testid !== 'autoscroll-viewport') return;
-
-    const now = performance.now();
     const maxTop = Math.max(0, vp.scrollHeight - vp.clientHeight);
     if (maxTop - vp.scrollTop < 48) userScrolledUp = false;
-
-    const hasPendingReveal = textQueue.length > 0 || customThinkQueue.length > 0;
-    const isNearActiveBottom = renderedScrollTop !== null && (maxTop - renderedScrollTop) <= 420;
-    const jump = renderedScrollTop !== null ? (vp.scrollTop - renderedScrollTop) : 0;
-    if (!userScrolledUp && hasPendingReveal && isNearActiveBottom && (now >= bypassScrollGlideUntil) && (now - lastUserInputTs > 500) && jump > 2.5 && jump <= 200) {
-      isApplyingOwnScroll = true;
-      try {
-        vp.scrollTop = renderedScrollTop;
-      } finally {
-        isApplyingOwnScroll = false;
-      }
-      ensureStreamTicker();
-      return;
-    }
-    renderedScrollTop = vp.scrollTop;
   }
 
   document.addEventListener('wheel', onWheel, { passive: true, capture: true });
-  document.addEventListener('pointerdown', onPointerOrTouchDown, { passive: true, capture: true });
-  document.addEventListener('touchstart', onPointerOrTouchDown, { passive: true, capture: true });
-  document.addEventListener('keydown', onKeyDown, { passive: true, capture: true });
-  document.addEventListener('keydown', onSendAction, { passive: true, capture: true });
-  document.addEventListener('click', onSendAction, { passive: true, capture: true });
   document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+
+  function computeFastTurnSig(respEl, stepListEl, steps, isLatest, isTurnRunning) {
+    const ts = turnStates.get(respEl);
+    const len = Array.isArray(steps) ? steps.length : 0;
+    const lastSt = len > 0 ? steps[len - 1] : null;
+    const lastThinkLen = lastSt?.step?.value?.thinking?.length || 0;
+    const lastRespLen = (lastSt?.step?.value?.response || lastSt?.step?.value?.modifiedResponse || '').length;
+    const lastStatus = lastSt?.status ?? '';
+    const lastTcLen = lastSt?.step?.value?.toolCalls?.length || 0;
+    const hasReplaced = respEl.getAttribute('data-agyloom-replaced-turn') === '1' ? 1 : 0;
+    const childCount = stepListEl ? stepListEl.childElementCount : 0;
+    return `${configVersion}|${isLatest ? 1 : 0}|${isTurnRunning ? 1 : 0}|${hasReplaced}|${len}|${lastStatus}|${lastThinkLen}|${lastRespLen}|${lastTcLen}|${childCount}|${ts ? (ts.expanded ? 1 : 0) : -1}|${ts ? (ts.toolsOnly ? 1 : 0) : -1}|${ts ? (ts.planCollapsed ? 1 : 0) : -1}`;
+  }
+
+  function syncAll(forceAll = false) {
+    syncTheme(false);
+    if (!loomEnabled) return;
+
+    const vp = getViewport();
+    const responses = document.querySelectorAll('[data-testid="agent-response"]');
+    const lastIdx = responses.length - 1;
+    const lastResp = lastIdx >= 0 ? responses[lastIdx] : null;
+    const trajMeta = getTrajectoryMetaForResponse(lastResp);
+    const nextCascadeId = trajMeta?.cascadeId || null;
+
+    if ((vp && lastViewportEl && vp !== lastViewportEl) || (nextCascadeId && lastCascadeId && nextCascadeId !== lastCascadeId)) {
+      userScrolledUp = false;
+      forceAll = true;
+    }
+    if (vp) lastViewportEl = vp;
+    if (nextCascadeId) lastCascadeId = nextCascadeId;
+
+    const streaming = isActivelyStreaming();
+    const hasTrajRunning = Boolean(
+      trajMeta && (
+        trajMeta.isRunning === true ||
+        trajMeta.status === 2 ||
+        (Array.isArray(trajMeta.pendingUserInputs) && trajMeta.pendingUserInputs.length > 0)
+      )
+    );
+
+    // Measure viewport bottom proximity ONCE before DOM updates (zero forced reflow inside loop)
+    const wasNearBottom = Boolean(
+      vp && !userScrolledUp && !isApplyingOwnScroll &&
+      (vp.scrollHeight - vp.clientHeight - vp.scrollTop < 96)
+    );
+    let anyTurnUpdated = false;
+
+    for (let i = 0; i < responses.length; i++) {
+      const respEl = responses[i];
+      const isLatest = i === lastIdx;
+      const isDirty = forceAll || dirtyResponses.has(respEl);
+      dirtyResponses.delete(respEl);
+
+      // Ultra-fast O(1) skip for historical completed turns that were not mutated
+      if (!isLatest && !isDirty && respEl.__agyloomTurnSig && respEl.__agyloomCachedModel && respEl.getAttribute('data-agyloom-replaced-turn') === '1') {
+        const tsPrev = turnStates.get(respEl);
+        if (tsPrev && respEl.__agyloomLastExpanded === tsPrev.expanded && respEl.__agyloomLastToolsOnly === tsPrev.toolsOnly && respEl.__agyloomLastPlanCollapsed === tsPrev.planCollapsed && respEl.__agyloomLastCfgVer === configVersion) {
+          continue;
+        }
+      }
+
+      const stepListEl = respEl.querySelector(':scope > [data-step-list="true"]');
+      const { steps, anchorBtn, anchors } = extractStepsForResponse(respEl);
+      const hasRunningStep = isLatest && Array.isArray(steps) && steps.some(st => st?.status === 1 || st?.status === 2);
+      const hasSpinner = isLatest && Boolean(stepListEl?.querySelector('[data-testid="status-loading-spinner"]'));
+      const isTurnRunning = isLatest && (streaming || hasRunningStep || hasTrajRunning || hasSpinner);
+
+      const fastSig = computeFastTurnSig(respEl, stepListEl, steps, isLatest, isTurnRunning);
+      if (!forceAll && !isTurnRunning && !isDirty && respEl.__agyloomTurnSig === fastSig && respEl.__agyloomCachedModel) {
+        continue;
+      }
+
+      anyTurnUpdated = true;
+      const model = parseStepsToModel(steps, anchorBtn, isTurnRunning, respEl, anchors);
+      respEl.__agyloomCachedModel = model;
+      renderTurnTimeline(respEl, model, isLatest, isTurnRunning);
+
+      const tsAfter = turnStates.get(respEl);
+      respEl.__agyloomTurnSig = computeFastTurnSig(respEl, stepListEl, steps, isLatest, isTurnRunning);
+      respEl.__agyloomLastExpanded = tsAfter ? tsAfter.expanded : false;
+      respEl.__agyloomLastToolsOnly = tsAfter ? tsAfter.toolsOnly : false;
+      respEl.__agyloomLastPlanCollapsed = tsAfter ? tsAfter.planCollapsed : false;
+      respEl.__agyloomLastCfgVer = configVersion;
+    }
+
+    if (anyTurnUpdated) cachedSnapshot = null;
+
+    if (window.__agyLoomSavedScroll) {
+      restoreScrollSnapshot();
+    } else if (anyTurnUpdated && vp && wasNearBottom && !userScrolledUp && !isApplyingOwnScroll && stickBottomRafId === null) {
+      stickBottomRafId = requestAnimationFrame(() => {
+        stickBottomRafId = null;
+        if (userScrolledUp || isApplyingOwnScroll || !vp.isConnected) return;
+        const nextBottom = Math.max(0, vp.scrollHeight - vp.clientHeight);
+        if (Math.abs(vp.scrollTop - nextBottom) > 2) {
+          isApplyingOwnScroll = true;
+          try {
+            vp.scrollTop = nextBottom;
+          } finally {
+            isApplyingOwnScroll = false;
+          }
+        }
+      });
+    }
+  }
 
   // =========================================================================
   // Throttled Structural Sync + Surgical Mutation Interception
@@ -4886,62 +4096,49 @@
     if (tid === 'agent-response' || tid === 'user-message' || tid === 'input-cancel-button' || tid === 'autoscroll-viewport' || tid === 'step-plan') {
       return true;
     }
+    if (node.childElementCount === 0) return false;
     return Boolean(node.querySelector?.('[data-testid="agent-response"], [data-testid="user-message"], [data-testid="input-cancel-button"]'));
   }
 
   const observer = new MutationObserver((mutations) => {
-    if (isApplyingOwnWrite || !loomEnabled) return;
+    if (!loomEnabled) return;
 
     const urlChanged = location.href !== lastUrl;
     if (urlChanged) {
       lastUrl = location.href;
-      flushAllBufferedText();
-      lastUserMsgCount = document.querySelectorAll('[data-testid="user-message"]').length;
       scheduleSync(true);
     }
 
-    const canBufferStream = loomConfig.smoothStream && (performance.now() - mountedAt > 350) && isActivelyStreaming();
     let needsStructuralSync = false;
     let sawGlobalChatChange = false;
-    const addedCandidates = [];
     const mutatedResps = new Set();
 
     for (let i = 0; i < mutations.length; i++) {
       const m = mutations[i];
       const targetEl = m.target?.nodeType === 1 ? m.target : m.target?.parentElement;
       if (!targetEl) continue;
-      if (targetEl.hasAttribute?.('data-agyloom-owned') || targetEl.closest?.('[data-agyloom-owned="1"]')) {
-        continue;
-      }
-
-      const respAnc = targetEl.closest?.('[data-testid="agent-response"]');
-
-      if (m.type === 'characterData') {
-        if (!respAnc) continue;
-        if (canBufferStream && isEligibleReplyContainer(m.target)) {
-          const newVal = m.target.nodeValue || '';
-          const oldVal = m.oldValue || '';
-          const existing = textStates.get(m.target);
-          if (existing && newVal === existing.lastWrittenValue) continue;
-          if (existing || newVal.length > oldVal.length + 1) {
-            enqueueTextNode(m.target, newVal, existing ? existing.shown : oldVal.length, false);
-          }
-        } else {
-          mutatedResps.add(respAnc);
-          needsStructuralSync = true;
-        }
-        continue;
-      }
 
       if (m.type === 'attributes') {
-        const tid = targetEl.getAttribute?.('data-testid');
-        if (tid === 'input-cancel-button') {
+        if (m.attributeName === 'class') {
+          if (targetEl === cachedCancelBtn || targetEl.getAttribute?.('data-testid') === 'input-cancel-button') {
+            cachedStreamingTs = 0;
+            sawGlobalChatChange = true;
+            needsStructuralSync = true;
+          }
+          continue;
+        }
+        if (targetEl.hasAttribute?.('data-agyloom-owned') || targetEl.closest?.('[data-agyloom-owned="1"]')) {
+          continue;
+        }
+        if (targetEl.getAttribute?.('data-testid') === 'input-cancel-button') {
           cachedStreamingTs = 0;
           sawGlobalChatChange = true;
           needsStructuralSync = true;
           continue;
         }
+        const respAnc = targetEl.closest?.('[data-testid="agent-response"]');
         if (!respAnc) continue;
+        const tid = targetEl.getAttribute?.('data-testid');
         if (m.attributeName === 'aria-expanded' || m.attributeName === 'data-status' || m.attributeName === 'data-ag-sp-running' || tid === 'step-plan' || tid === 'step-plan-item') {
           mutatedResps.add(respAnc);
           needsStructuralSync = true;
@@ -4949,15 +4146,14 @@
         continue;
       }
 
-      // childList
+      if (targetEl.hasAttribute?.('data-agyloom-owned') || targetEl.closest?.('[data-agyloom-owned="1"]')) {
+        continue;
+      }
+
+      const respAnc = targetEl.closest?.('[data-testid="agent-response"]');
       if (respAnc) {
         mutatedResps.add(respAnc);
         needsStructuralSync = true;
-        if (canBufferStream && m.addedNodes.length > 0) {
-          for (let j = 0; j < m.addedNodes.length; j++) {
-            addedCandidates.push(m.addedNodes[j]);
-          }
-        }
         continue;
       }
 
@@ -4985,44 +4181,18 @@
       }
     }
 
-    if (sawGlobalChatChange && !urlChanged) {
-      const curUserMsgCount = document.querySelectorAll('[data-testid="user-message"]').length;
-      if (curUserMsgCount > lastUserMsgCount) {
-        lastUserMsgCount = curUserMsgCount;
-        triggerSendScrollBypass();
-      }
-    }
-
     if (mutatedResps.size > 0) {
       for (const r of mutatedResps) dirtyResponses.add(r);
     }
 
     if (needsStructuralSync) {
-      // Only update native-hidden synchronously on the mutated response when smoothStream is actively enqueueing added nodes
-      if (canBufferStream && addedCandidates.length > 0 && mutatedResps.size > 0) {
-        for (const r of mutatedResps) {
-          if (r.getAttribute('data-agyloom-replaced-turn') === '1') {
-            markNativeHidden(r);
-          }
-        }
-      }
       scheduleSync(sawGlobalChatChange);
-    }
-
-    if (addedCandidates.length > 0) {
-      for (let i = 0; i < addedCandidates.length; i++) {
-        if (isEligibleReplyContainer(addedCandidates[i])) {
-          enqueueAddedSubtree(addedCandidates[i]);
-        }
-      }
     }
   });
 
   observer.observe(document.body || document.documentElement, {
     childList: true,
     subtree: true,
-    characterData: true,
-    characterDataOldValue: true,
     attributes: true,
     attributeFilter: ['aria-expanded', 'class', 'data-status', 'data-ag-sp-running']
   });
@@ -5090,9 +4260,19 @@
   scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.2.32-a',
+    version: '0.3.0',
     sync: () => syncAll(false),
-    flush: flushAllBufferedText,
+    flush: () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+      syncAll(false);
+    },
     isEnabled: () => loomEnabled,
     setEnabled: setLoomEnabled,
     toggle: () => setLoomEnabled(!loomEnabled),
@@ -5113,22 +4293,17 @@
       clearInterval(intervalId);
       document.removeEventListener('DOMContentLoaded', onDomReady);
       document.removeEventListener('wheel', onWheel, { capture: true });
-      document.removeEventListener('pointerdown', onPointerOrTouchDown, { capture: true });
-      document.removeEventListener('touchstart', onPointerOrTouchDown, { capture: true });
-      document.removeEventListener('keydown', onKeyDown, { capture: true });
-      document.removeEventListener('keydown', onSendAction, { capture: true });
-      document.removeEventListener('click', onSendAction, { capture: true });
       document.removeEventListener('scroll', onScroll, { capture: true });
-      if (rafId) cancelAnimationFrame(rafId);
-      if (timerId) clearTimeout(timerId);
-      if (proseScrollRafId) cancelAnimationFrame(proseScrollRafId);
-      if (stickBottomRafId) cancelAnimationFrame(stickBottomRafId);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      if (timerId !== null) clearTimeout(timerId);
+      if (proseScrollRafId !== null) cancelAnimationFrame(proseScrollRafId);
+      if (stickBottomRafId !== null) cancelAnimationFrame(stickBottomRafId);
+      if (pinnedPlanRafId !== null) cancelAnimationFrame(pinnedPlanRafId);
       pendingProseScrollChecks.clear();
+      pendingPinnedPlanSyncs.clear();
       dirtyResponses.clear();
       cachedCancelBtn = null;
       cachedSnapshot = null;
-
-      flushAllBufferedText();
 
       document.querySelectorAll('[data-agyloom-owned="1"]').forEach(el => el.remove());
 

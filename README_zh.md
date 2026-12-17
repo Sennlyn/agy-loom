@@ -5,7 +5,7 @@
 <h1 align="center">AgyLoom</h1>
 
 <p align="center">
-  轻量级、零依赖的 <strong>Antigravity</strong> UI 增强插件：无需修改 <code>app.asar</code>，将思考链、工具调用、Skill/MCP 洞察与自适应平滑流式输出重构为清晰的层级视图，并提供原生右侧边栏控制面板与一键切回官方 UI 能力。
+  轻量级、零依赖的 <strong>Antigravity</strong> UI 增强插件：无需修改 <code>app.asar</code>，将思考链、工具调用与 Skill/MCP 洞察重构为清晰的层级视图，并提供原生右侧边栏控制面板与一键切回官方 UI 能力。
 </p>
 
 <p align="center">
@@ -43,8 +43,6 @@ Antigravity 默认对话时间线会将交错的推理与工具调用折叠在�
   - 二级引导线结构化渲染思考正文（标题、列表、行内代码）及实时计时（`正在思考 · 主题 · X 秒`）。
   - 超过 500 字符的长思考块自动折叠为独立滚动视口（约 5 行高度），并保持垂直引导线静止对齐。
   - 2.5 级缩进子线隔离当前思考阶段派发的工具调用（退出码、耗时、增删行数、可展开命令/MCP/文件卡片）。
-- **按长度自适应的平滑流式输出**：
-  - 基于 `requestAnimationFrame` 按文本长度动态控速（100–2400+ 字符约 `1.3s – 3.5s`），并平滑跟随滚动而不抢占手动回看。
 - **右侧边栏控制中心（`Sidecar`）**：
   - 直接从 Antigravity 右侧边栏（`+` → `Plugins` → `AgyLoom`）打开。
   - 支持 **AgyLoom 增强视图** 与 **官方原生视图** 实时切换、分项功能开关、Skill/MCP 统计洞察、顶栏版本号徽章及内置 GitHub Releases 检测更新 / 自动更新（支持 `SHA-256` 校验与本地热替换），以及可扩展模块插槽。
@@ -72,11 +70,11 @@ Antigravity IDE (--remote-debugging-port)
 
 ### 方式一：从 Release 压缩包安装
 
-1. 前往 [Releases](https://github.com/Sennlyn/agy-loom/releases) 下载 `agy-loom-v0.2.32-a.tar.gz`（或 `.zip`）。
+1. 前往 [Releases](https://github.com/Sennlyn/agy-loom/releases) 下载 `agy-loom-v0.3.0.tar.gz`（或 `.zip`）。
 2. 解压并运行安装脚本：
 
 ```bash
-tar -xzf agy-loom-v0.2.32-a.tar.gz
+tar -xzf agy-loom-v0.3.0.tar.gz
 cd agy-loom
 ./install-plugin.sh
 ```

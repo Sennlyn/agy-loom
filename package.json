@@ -1,7 +1,7 @@
 {
   "name": "agy-loom",
-  "version": "0.2.32-a",
-  "description": "Zero-dependency Antigravity UI plugin that weaves thinking phases, tool calls, Skill/MCP badges, smooth streaming reveal, and a right-sidebar control panel without touching app.asar.",
+  "version": "0.3.0",
+  "description": "Zero-dependency Antigravity UI plugin that weaves thinking phases, tool calls, Skill/MCP badges, and a right-sidebar control panel without touching app.asar.",
   "type": "module",
   "license": "MIT",
   "repository": {
