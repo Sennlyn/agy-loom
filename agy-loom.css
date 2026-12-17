@@ -235,6 +235,9 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
 }
 
 .agyloom-pinned-plan-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   padding: 0 2px 6px 2px;
 }
 
@@ -242,8 +245,136 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl:ha
   display: none;
 }
 
+.agyloom-plan-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--agyloom-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.agyloom-plan-toggle:hover {
+  background: var(--agyloom-row-hover);
+  color: var(--agyloom-ink);
+}
+
+.agyloom-pinned-plan-slot[data-plan-open="0"] > .agyloom-plan-toggle {
+  background: color-mix(in srgb, var(--agyloom-card-head) 78%, transparent);
+  border-color: var(--agyloom-card-border);
+}
+
+.agyloom-plan-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--agyloom-subtle);
+  flex-shrink: 0;
+}
+
+.agyloom-plan-toggle[data-running="1"] .agyloom-plan-dot {
+  background: var(--agyloom-cat-thinking-fg);
+  animation: agyloom-pulse-dot 1.2s ease-in-out infinite;
+}
+
+.agyloom-plan-toggle[data-done="1"] .agyloom-plan-dot {
+  background: var(--agyloom-ok-fg);
+}
+
+.agyloom-plan-count {
+  font-weight: 600;
+  color: var(--agyloom-ink);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.agyloom-plan-current {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--agyloom-muted);
+}
+
+.agyloom-pinned-plan-slot[data-plan-open="1"] .agyloom-plan-current {
+  opacity: 0.72;
+}
+
+.agyloom-plan-chevron {
+  width: 13px;
+  height: 13px;
+  margin-left: auto;
+  color: var(--agyloom-subtle);
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.agyloom-pinned-plan-slot[data-plan-open="1"] .agyloom-plan-chevron {
+  transform: rotate(180deg);
+}
+
+.agyloom-pinned-plan-body {
+  display: block;
+}
+
+.agyloom-pinned-plan-slot[data-plan-open="0"] > .agyloom-pinned-plan-body {
+  display: none;
+}
+
 .agyloom-pinned-plan-slot [data-testid="step-plan"] {
-  margin: 2px 0 0 0 !important;
+  margin: 0 !important;
+}
+
+.agyloom-live-focus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px 4px 12px;
+  margin: 2px 0 4px 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--agyloom-muted);
+  user-select: none;
+}
+
+.agyloom-live-focus-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--agyloom-cat-thinking-fg);
+  flex-shrink: 0;
+}
+
+.agyloom-live-focus-glyph .agyloom-dot-rotor {
+  animation: agyloom-dot-rotor-spin 1.35s linear infinite;
+}
+
+.agyloom-live-focus-glyph .agyloom-dot {
+  animation: agyloom-dot-chase-pulse 0.84s ease-in-out infinite;
+}
+
+.agyloom-live-focus-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .agyloom-chain-root {

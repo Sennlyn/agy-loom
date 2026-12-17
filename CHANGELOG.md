@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.28-a] - 2026-12-17
+
+### Added
+
+- Made the top pinned step-plan checklist inside `.agyloom-sticky-dock` collapsible via a compact `.agyloom-plan-toggle` bar (`Plan · done/total` + active step preview + chevron) with state persisted per turn (`planCollapsed`).
+- Added a shimmering bottom live focus status line (`.agyloom-live-focus`) while a turn is actively thinking/running, displaying the latest `update_focus` progress text (with native tool-group / active tool / `Thinking...` fallbacks) and a rotating dot indicator so inter-step waits never look frozen.
+
 ## [0.2.26-a] - 2026-12-17
 
 ### Fixed

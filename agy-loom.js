@@ -858,6 +858,7 @@
     let toolCount = 0;
     let totalThinkSec = 0;
     let hasFinalReplyText = false;
+    let latestFocus = '';
 
     function pushChildTool(phase, item) {
       if (!item) return;
@@ -915,7 +916,18 @@
 
         if (hasToolCalls) {
           for (const tc of v.toolCalls) {
-            if (!tc || !tc.name || NOISE_TOOLS.has(tc.name)) continue;
+            if (!tc || !tc.name) continue;
+            if (tc.name === 'update_focus') {
+              const execFocus = tc.id ? execById.get(tc.id) : null;
+              const fArgs = execFocus?.step?.value?.args?.focus
+                ? execFocus.step.value.args
+                : (safeParseJson(execFocus?.metadata?.toolCall?.argumentsJson) || safeParseJson(tc.argumentsJson));
+              if (fArgs?.focus && String(fArgs.focus).trim()) {
+                latestFocus = String(fArgs.focus).trim();
+              }
+              continue;
+            }
+            if (NOISE_TOOLS.has(tc.name)) continue;
             const id = tc.id || `tc_${i}_${toolCount}`;
             if (seenToolIds.has(id)) continue;
             seenToolIds.add(id);
@@ -946,6 +958,15 @@
 
       // Orphan execution step (not claimed by a preceding plannerResponse.toolCalls)
       if (metaTool && metaTool.name) {
+        if (metaTool.name === 'update_focus') {
+          const fArgs = st.step?.value?.args?.focus
+            ? st.step.value.args
+            : safeParseJson(metaTool.argumentsJson);
+          if (fArgs?.focus && String(fArgs.focus).trim()) {
+            latestFocus = String(fArgs.focus).trim();
+          }
+          continue;
+        }
         const id = metaTool.id || `exec_${i}`;
         if (seenToolIds.has(id)) continue;
         seenToolIds.add(id);
@@ -1049,7 +1070,7 @@
       duration = formatDurationSec(totalThinkSec);
     }
 
-    return { phases, stackItems, specials, toolCount, totalThinkSec, duration, executionId, hasFinalReplyText };
+    return { phases, stackItems, specials, toolCount, totalThinkSec, duration, executionId, hasFinalReplyText, latestFocus };
   }
 
   function buildTimelineSegments(phases) {
@@ -1589,6 +1610,7 @@
         expanded: Boolean(defaultExpanded),
         autoCollapsedOnReply: false,
         userInteractedExpanded: false,
+        planCollapsed: false,
         toolsOnly: false,
         expandedCards: new Set(),
         collapsedThinks: new Set()
@@ -1602,6 +1624,7 @@
         expanded: persistent ? persistent.expanded : Boolean(defaultExpanded),
         autoCollapsedOnReply: persistent ? Boolean(persistent.autoCollapsedOnReply) : false,
         userInteractedExpanded: persistent ? Boolean(persistent.userInteractedExpanded) : false,
+        planCollapsed: persistent ? Boolean(persistent.planCollapsed) : false,
         toolsOnly: persistent ? persistent.toolsOnly : false,
         expandedCards: persistent ? persistent.expandedCards : new Set(),
         collapsedThinks: persistent ? persistent.collapsedThinks : new Set(),
@@ -1618,6 +1641,7 @@
         ts.expanded = persistent.expanded;
         ts.autoCollapsedOnReply = Boolean(persistent.autoCollapsedOnReply);
         ts.userInteractedExpanded = Boolean(persistent.userInteractedExpanded);
+        ts.planCollapsed = Boolean(persistent.planCollapsed);
         ts.toolsOnly = persistent.toolsOnly;
         ts.expandedCards = persistent.expandedCards;
         ts.collapsedThinks = persistent.collapsedThinks;
@@ -1626,6 +1650,7 @@
           expanded: ts.expanded,
           autoCollapsedOnReply: ts.autoCollapsedOnReply,
           userInteractedExpanded: ts.userInteractedExpanded,
+          planCollapsed: ts.planCollapsed,
           toolsOnly: ts.toolsOnly,
           expandedCards: ts.expandedCards,
           collapsedThinks: ts.collapsedThinks
@@ -1633,6 +1658,14 @@
       }
     }
     return ts;
+  }
+
+  function persistTurnPlanCollapsed(ts, val) {
+    ts.planCollapsed = Boolean(val);
+    if (ts.executionId) {
+      const p = persistentTurnStore.get(ts.executionId);
+      if (p) p.planCollapsed = Boolean(val);
+    }
   }
 
   function getSegmentTurnState(baseTs, segKey) {
@@ -2482,7 +2515,7 @@
     if (!stepList) return;
 
     const cleanupOwned = () => {
-      respEl.querySelectorAll(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"], :scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"]').forEach(el => el.remove());
+      respEl.querySelectorAll(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"], :scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"], :scope > .agyloom-live-focus[data-agyloom-owned="1"]').forEach(el => el.remove());
       const prevTs = turnStates.get(respEl);
       if (prevTs?.segmentStates) prevTs.segmentStates.clear();
     };
@@ -2613,15 +2646,62 @@
       pinnedPlanSlot = dock.querySelector(':scope > .agyloom-pinned-plan-slot');
     }
 
-    // Sync pinned [data-testid="step-plan"] inside Sticky Dock
+    // Sync pinned collapsible [data-testid="step-plan"] inside Sticky Dock
     let hasRunningPlan = false;
     if (pinnedPlanSlot) {
       if (nativePlanEl) {
+        const planItems = Array.from(nativePlanEl.querySelectorAll('[data-testid="step-plan-item"]'));
+        const totalSteps = planItems.length;
+        const doneSteps = planItems.filter(li => li.getAttribute('data-status') === 'done').length;
+        const activeItem = planItems.find(li => li.getAttribute('data-status') === 'in_progress');
+        const activeTitle = activeItem
+          ? (activeItem.querySelector('[title]')?.getAttribute('title') || activeItem.textContent || '').replace(/\s*In progress\s*$/i, '').trim()
+          : '';
+        const allStepsDone = totalSteps > 0 && doneSteps === totalSteps;
         const planSig = nativePlanEl.innerHTML + '|' + (nativePlanEl.getAttribute('data-ag-sp-running') || '');
         hasRunningPlan = Boolean(
           nativePlanEl.getAttribute('data-ag-sp-running') === '1' ||
           nativePlanEl.querySelector('[data-status="in_progress"], [data-testid="status-loading-spinner"]')
         );
+
+        let planToggle = pinnedPlanSlot.querySelector(':scope > .agyloom-plan-toggle');
+        let planBody = pinnedPlanSlot.querySelector(':scope > .agyloom-pinned-plan-body');
+        if (!planToggle || !planBody) {
+          pinnedPlanSlot.textContent = '';
+          planToggle = document.createElement('button');
+          planToggle.type = 'button';
+          planToggle.className = 'agyloom-plan-toggle';
+          planToggle.setAttribute('data-agyloom-owned', '1');
+          planToggle.innerHTML = `<span class="agyloom-plan-dot"></span><span class="agyloom-plan-count"></span><span class="agyloom-plan-current"></span><svg class="agyloom-plan-chevron" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="${MAT_PATHS.chevronDown}"/></svg>`;
+          planToggle.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            persistTurnPlanCollapsed(ts, !ts.planCollapsed);
+            pinnedPlanSlot.setAttribute('data-plan-open', ts.planCollapsed ? '0' : '1');
+            planToggle.setAttribute('aria-expanded', ts.planCollapsed ? 'false' : 'true');
+          });
+
+          planBody = document.createElement('div');
+          planBody.className = 'agyloom-pinned-plan-body';
+          planBody.setAttribute('data-agyloom-owned', '1');
+
+          pinnedPlanSlot.appendChild(planToggle);
+          pinnedPlanSlot.appendChild(planBody);
+        }
+
+        const planOpen = !ts.planCollapsed;
+        pinnedPlanSlot.setAttribute('data-plan-open', planOpen ? '1' : '0');
+        planToggle.setAttribute('aria-expanded', planOpen ? 'true' : 'false');
+        planToggle.setAttribute('data-running', hasRunningPlan ? '1' : '0');
+        planToggle.setAttribute('data-done', allStepsDone ? '1' : '0');
+
+        const countEl = planToggle.querySelector('.agyloom-plan-count');
+        const curEl = planToggle.querySelector('.agyloom-plan-current');
+        const countTxt = totalSteps > 0 ? `Plan · ${doneSteps}/${totalSteps}` : 'Plan';
+        const curTxt = activeTitle || (allStepsDone ? 'All steps completed' : '');
+        if (countEl && countEl.textContent !== countTxt) countEl.textContent = countTxt;
+        if (curEl && curEl.textContent !== curTxt) curEl.textContent = curTxt;
+
         if (pinnedPlanSlot.dataset.agyloomPlanSig !== planSig) {
           pinnedPlanSlot.dataset.agyloomPlanSig = planSig;
           const clone = nativePlanEl.cloneNode(true);
@@ -2629,10 +2709,11 @@
           clone.setAttribute('data-agyloom-owned', '1');
           clone.setAttribute('data-agyloom-pinned-plan', '1');
           clone.querySelectorAll('*').forEach(n => n.setAttribute('data-agyloom-owned', '1'));
-          pinnedPlanSlot.replaceChildren(clone);
+          planBody.replaceChildren(clone);
         }
       } else if (pinnedPlanSlot.childElementCount > 0) {
         pinnedPlanSlot.replaceChildren();
+        pinnedPlanSlot.removeAttribute('data-plan-open');
         delete pinnedPlanSlot.dataset.agyloomPlanSig;
       }
     }
@@ -3040,8 +3121,44 @@
       else beforeStepListNodes.push(cRoot);
     }
 
+    // Bottom live focus / progress line while thinking/running (matches Official UI's bottom status line)
+    let liveFocusEl = respEl.querySelector(':scope > .agyloom-live-focus[data-agyloom-owned="1"]');
+    if (isLatestTurn && (isDisplayRunning || hasWaitingInput)) {
+      const nativeGroupLabel = stepList.querySelector('[data-testid="tool-group-collapsible"] > span:first-child')?.textContent?.trim() || '';
+      const activeTool = (() => {
+        for (let pi = model.phases.length - 1; pi >= 0; pi--) {
+          const chs = model.phases[pi].children || [];
+          for (let ci = chs.length - 1; ci >= 0; ci--) {
+            if (chs[ci].isRunning) return chs[ci];
+          }
+        }
+        return null;
+      })();
+      const focusText = hasWaitingInput
+        ? 'Waiting for your input...'
+        : (model.latestFocus ||
+          nativeGroupLabel ||
+          (activeTool ? `${activeTool.verb} ${activeTool.target}` : (hasRunningPhase ? 'Thinking...' : 'Working on your task...')));
+
+      if (!liveFocusEl) {
+        liveFocusEl = document.createElement('div');
+        liveFocusEl.className = 'agyloom-live-focus';
+        liveFocusEl.setAttribute('data-agyloom-owned', '1');
+        liveFocusEl.innerHTML = `<span class="agyloom-live-focus-glyph" aria-hidden="true">${renderStatusGlyphHtml('thinking')}</span><span class="agyloom-live-focus-text agyloom-shimmer-text"></span>`;
+      }
+      const focusTextEl = liveFocusEl.querySelector('.agyloom-live-focus-text');
+      if (focusTextEl && focusTextEl.textContent !== focusText) {
+        focusTextEl.textContent = focusText;
+      }
+      activeSegmentEls.add(liveFocusEl);
+      if (seenKeptNative) afterStepListNodes.push(liveFocusEl);
+      else beforeStepListNodes.push(liveFocusEl);
+    } else if (liveFocusEl) {
+      liveFocusEl.remove();
+    }
+
     // Remove stale owned nodes in respEl that are no longer part of active segments
-    respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"]').forEach((el) => {
+    respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"], :scope > .agyloom-live-focus[data-agyloom-owned="1"]').forEach((el) => {
       if (!activeSegmentEls.has(el)) el.remove();
     });
 
@@ -3084,7 +3201,7 @@
     if (typeof flushAllBufferedText === 'function') {
       flushAllBufferedText();
     }
-    document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"], .agyloom-chain-root[data-agyloom-owned="1"], .agyloom-standalone-reply[data-agyloom-owned="1"]').forEach(el => el.remove());
+    document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"], .agyloom-chain-root[data-agyloom-owned="1"], .agyloom-standalone-reply[data-agyloom-owned="1"], .agyloom-live-focus[data-agyloom-owned="1"]').forEach(el => el.remove());
     document.querySelectorAll('[data-testid="agent-response"]').forEach(respEl => {
       respEl.__agyloomHideOpts = null;
       const ts = turnStates.get(respEl);
@@ -3176,7 +3293,7 @@
 
     return {
       injected: true,
-      version: '0.2.26-a',
+      version: '0.2.28-a',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -3998,7 +4115,7 @@
   scheduleSync();
 
   window[GLOBAL_KEY] = {
-    version: '0.2.26-a',
+    version: '0.2.28-a',
     sync: syncAll,
     flush: flushAllBufferedText,
     isEnabled: () => loomEnabled,
