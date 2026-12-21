@@ -2,7 +2,7 @@
   "name": "agy-loom",
   "displayName": "AgyLoom",
   "description": "AgyLoom 交互与视觉增强套件 — 结构化思考链重绘、工具卡片洞察与右侧边栏扩展控制中心。",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "打开 AgyLoom 控制面板"

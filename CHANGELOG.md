@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-21
+
+### Fixed
+
+- Switched `markNativeHidden()` from a blocklist to a strict allowlist over `[data-step-list="true"]`: every native child is now hidden by default except the explicitly matched native final reply (`keptNativeNode`) and genuinely active interactive prompts awaiting user action. This eliminates leaking native MCP tool blocks (`Tool arguments` / JSON cards), `step-plan-chip` bars (`Worked for 2m · 5/5 steps`), `system-message-row` notices, and answered `ask_question` readonly cards alongside AgyLoom UI.
+- Tightened `containsInteractivePrompt()` so non-interactive MCP result wrappers (`mcp-app`, `artifact`, readonly inputs) can no longer keep native tool blocks visible, and scrubbed mixed process chrome siblings living inside any preserved container.
+- Added instant CSS hiding for `[data-testid="step-plan"]`, `[data-testid="step-plan-chip"]`, and `[data-testid="system-message-row"]` inside enhanced turns.
+
+### Added
+
+- Added unified pinned step-plan fallback: when Antigravity collapses `[data-testid="step-plan"]` into `[data-testid="step-plan-chip"]` (or omits the full plan DOM), AgyLoom reads step items from the chip's React fiber (`node.items`) or `update_steps` args and renders a clean, collapsible AgyLoom `Plan · X/Y` checklist inside `.agyloom-sticky-dock`.
+- Upgraded lazy `.agyloom-tool-card` detail panels (rendered strictly on click, zero overhead when closed) with zero-dependency JSON syntax highlighting (light & dark themes) and per-section `Copy` buttons.
+
 ## [0.3.0] - 2026-12-18
 
 ### Performance

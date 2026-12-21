@@ -964,6 +964,7 @@
     let totalThinkSec = 0;
     let hasFinalReplyText = false;
     let latestFocus = '';
+    let latestUpdateSteps = null;
 
     function pushChildTool(phase, item) {
       if (!item) return;
@@ -1033,6 +1034,16 @@
               }
               continue;
             }
+            if (tc.name === 'update_steps') {
+              const execSteps = tc.id ? execById.get(tc.id) : null;
+              const sArgs = Array.isArray(execSteps?.step?.value?.args?.steps)
+                ? execSteps.step.value.args
+                : (safeParseJson(execSteps?.metadata?.toolCall?.argumentsJson) || safeParseJson(tc.argumentsJson));
+              if (Array.isArray(sArgs?.steps) && sArgs.steps.length > 0) {
+                latestUpdateSteps = sArgs.steps;
+              }
+              continue;
+            }
             if (NOISE_TOOLS.has(tc.name)) continue;
             const id = tc.id || `tc_${i}_${toolCount}`;
             if (seenToolIds.has(id)) continue;
@@ -1070,6 +1081,15 @@
             : safeParseJson(metaTool.argumentsJson);
           if (fArgs?.focus && String(fArgs.focus).trim()) {
             latestFocus = String(fArgs.focus).trim();
+          }
+          continue;
+        }
+        if (metaTool.name === 'update_steps') {
+          const sArgs = Array.isArray(st.step?.value?.args?.steps)
+            ? st.step.value.args
+            : safeParseJson(metaTool.argumentsJson);
+          if (Array.isArray(sArgs?.steps) && sArgs.steps.length > 0) {
+            latestUpdateSteps = sArgs.steps;
           }
           continue;
         }
@@ -1180,7 +1200,7 @@
       duration = formatDurationSec(totalThinkSec);
     }
 
-    return { phases, stackItems, specials, toolCount, totalThinkSec, duration, executionId, hasFinalReplyText, latestFocus };
+    return { phases, stackItems, specials, toolCount, totalThinkSec, duration, executionId, hasFinalReplyText, latestFocus, latestUpdateSteps };
   }
 
   function buildTimelineSegments(phases) {
@@ -2053,13 +2073,15 @@
   function containsInteractivePrompt(el) {
     if (!el || el.nodeType !== 1) return false;
     const interactive = el.querySelectorAll(
-      'input, textarea, select, fieldset, iframe, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="question"], [data-testid*="approval"], [data-testid*="confirm"], [data-testid*="artifact"], [data-testid*="mcp-app"], form'
+      'input:not([type="hidden"]):not([readonly]), textarea:not([readonly]), select, fieldset, form, [role="radiogroup"], [role="radio"], [role="checkbox"], [data-testid*="approval"], [data-testid*="confirm"], [data-testid*="question"], iframe'
     );
     for (const node of interactive) {
       if (node.matches('[data-testid="ask-question-entry-readonly"]')) continue;
-      if (!node.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-content"], [data-testid="ask-question-entry-readonly"]')) {
-        return true;
+      if (node.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-content"], [data-testid="ask-question-entry-readonly"], [data-testid="step-plan"], [data-testid="step-plan-chip"], [data-agyloom-owned="1"]')) {
+        continue;
       }
+      if (node.tagName === 'IFRAME' && node.closest('[data-testid*="tool"]')) continue;
+      return true;
     }
     return false;
   }
@@ -2070,91 +2092,78 @@
   }
 
   function containsPreservedNative(el, opts = {}) {
-    return containsFinalReply(el, opts.hiddenReplySteps) ||
-      containsInteractivePrompt(el) ||
-      containsStepPlan(el, opts.hideStepPlan);
+    if (!el || el.nodeType !== 1) return false;
+    const keptNode = opts.keptNativeNode || null;
+    if (keptNode && (el === keptNode || el.contains(keptNode) || keptNode.contains(el))) {
+      return true;
+    }
+    return containsInteractivePrompt(el);
   }
 
-  function enhanceAnsweredQuestionCards(respEl) {
-    if (!respEl) return;
-    const entries = respEl.querySelectorAll('[data-testid="ask-question-entry-readonly"]');
-    const handledCards = new Set();
-    for (const entry of entries) {
-      const card = entry.closest('.rounded-xl');
-      if (!card || handledCards.has(card)) continue;
-      handledCards.add(card);
-      card.setAttribute('data-agyloom-q-card', '1');
-      const head = card.firstElementChild;
-      if (head && head.dataset.agyloomQBound !== '1') {
-        head.dataset.agyloomQBound = '1';
-        head.setAttribute('role', 'button');
-        head.setAttribute('tabindex', '0');
-        const toggleCard = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const isOpen = card.getAttribute('data-agyloom-q-open') === '1';
-          if (isOpen) card.removeAttribute('data-agyloom-q-open');
-          else card.setAttribute('data-agyloom-q-open', '1');
-        };
-        head.addEventListener('click', toggleCard);
-        head.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') toggleCard(e);
-        });
+  function extractStepPlanFromChip(chipEl) {
+    if (!chipEl) return null;
+    let f = getReactFiber(chipEl);
+    for (let i = 0; i < 8 && f; i++) {
+      const mp = f.memoizedProps;
+      if (mp?.node && mp.node.type === 'stepPlan' && Array.isArray(mp.node.items) && mp.node.items.length > 0) {
+        return mp.node.items.map((it) => ({
+          title: String(it?.title || it?.key || '').trim(),
+          status: String(it?.status || (it?.isRunning ? 'in_progress' : 'pending')),
+          isRunning: Boolean(it?.isRunning || it?.status === 'in_progress')
+        })).filter(it => it.title);
       }
+      f = f.return;
     }
+    return null;
   }
 
   function markNativeHidden(respEl, opts = null) {
-    enhanceAnsweredQuestionCards(respEl);
     const resolvedOpts = opts || respEl.__agyloomHideOpts || {};
     if (opts) respEl.__agyloomHideOpts = opts;
+    const keptNativeNode = resolvedOpts.keptNativeNode || null;
     const hiddenSteps = resolvedOpts.hiddenReplySteps instanceof Set ? resolvedOpts.hiddenReplySteps : null;
     const hiddenNativeNodes = resolvedOpts.hiddenNativeNodes instanceof Set ? resolvedOpts.hiddenNativeNodes : null;
-    const hideStepPlan = Boolean(resolvedOpts.hideStepPlan);
 
     const stepList = respEl.querySelector(':scope > [data-step-list="true"]');
     if (!stepList) return;
 
-    // Clear stale native-hidden marks on reply text/markdown nodes that are no longer hidden or in collapsible bodies
-    stepList.querySelectorAll('[data-agyloom-native-hidden="1"]').forEach((node) => {
-      if (node.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-content"]')) return;
-      if (isInsideCollapsibleBody(node)) return;
-      const stepEl = node.closest('[data-step-index]');
-      const idx = stepEl?.getAttribute('data-step-index');
-      if (hiddenSteps && idx && hiddenSteps.has(String(idx))) return;
-      if (node.matches('[data-testid="planner-response-text"], [data-markdown-root]')) {
+    // Clear stale hidden marks on the explicitly kept native final reply subtree
+    if (keptNativeNode && keptNativeNode.isConnected && stepList.contains(keptNativeNode)) {
+      if (keptNativeNode.hasAttribute('data-agyloom-native-hidden')) {
+        keptNativeNode.removeAttribute('data-agyloom-native-hidden');
+      }
+      keptNativeNode.querySelectorAll('[data-agyloom-native-hidden="1"]').forEach((node) => {
+        if (node.closest('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-content"], [data-testid="step-plan"], [data-testid="step-plan-chip"], [data-testid="system-message-row"], [data-testid="ask-question-entry-readonly"]')) {
+          return;
+        }
+        if (isInsideCollapsibleBody(node)) return;
+        const stepEl = node.closest('[data-step-index]');
+        const idx = stepEl?.getAttribute('data-step-index');
+        if (hiddenSteps && idx && hiddenSteps.has(String(idx))) return;
         node.removeAttribute('data-agyloom-native-hidden');
-      }
-    });
-
-    // Ensure non-hidden steps that contain preserved reply content are not themselves hidden
-    stepList.querySelectorAll('[data-step-index]').forEach((stepNode) => {
-      const idx = stepNode.getAttribute('data-step-index');
-      if (hiddenSteps && idx && hiddenSteps.has(String(idx))) return;
-      if (isInsideCollapsibleBody(stepNode)) return;
-      if (stepNode.hasAttribute('data-agyloom-native-hidden') && containsFinalReply(stepNode, hiddenSteps)) {
-        stepNode.removeAttribute('data-agyloom-native-hidden');
-      }
-    });
-
-    // Explicitly hide native step-plan & chip inside stepList when pinned in top dock
-    if (hideStepPlan) {
-      stepList.querySelectorAll('[data-testid="step-plan"], [data-testid="step-plan-chip"]').forEach((p) => {
-        p.setAttribute('data-agyloom-native-hidden', '1');
       });
     }
 
-    // Hide native intermediate replies that are rendered as standalone timeline blocks above stepList
+    // Strict allowlist: always hide native process chrome inside stepList
+    stepList.querySelectorAll('[data-testid="step-plan"], [data-testid="step-plan-chip"], [data-testid="system-message-row"]').forEach((p) => {
+      setAttrIfChanged(p, 'data-agyloom-native-hidden', '1');
+    });
+
+    // Hide native intermediate replies that are rendered as standalone timeline blocks
     if (hiddenSteps && hiddenSteps.size > 0) {
       stepList.querySelectorAll('[data-step-index]').forEach((stepNode) => {
         const idx = stepNode.getAttribute('data-step-index');
         if (!idx || !hiddenSteps.has(String(idx))) return;
-        const pr = stepNode.querySelector('[data-testid="planner-response-text"]') || stepNode;
-        if (!containsInteractivePrompt(pr)) {
-          pr.setAttribute('data-agyloom-native-hidden', '1');
+        if (keptNativeNode && (stepNode === keptNativeNode || stepNode.contains(keptNativeNode))) return;
+        if (!containsInteractivePrompt(stepNode)) {
+          setAttrIfChanged(stepNode, 'data-agyloom-native-hidden', '1');
         }
       });
     }
+
+    // Strict allowlist over every direct child of stepList:
+    // default-HIDE everything except keptNativeNode and genuinely interactive user prompts.
+    const processSelector = '[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"], [data-testid="step-plan"], [data-testid="step-plan-chip"], [data-testid="system-message-row"], [data-testid="ask-question-entry-readonly"]';
 
     for (const child of stepList.children) {
       if (child.hasAttribute('data-agyloom-owned')) continue;
@@ -2163,78 +2172,167 @@
         (hiddenNativeNodes.has(child) || Array.from(hiddenNativeNodes).some((n) => n && child.contains(n)))
       );
       if (isForcedHidden) {
-        child.setAttribute('data-agyloom-native-hidden', '1');
+        setAttrIfChanged(child, 'data-agyloom-native-hidden', '1');
         continue;
       }
-      const hasCollapsible = Boolean(
-        child.querySelector('[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]')
-      );
-      const keepVisible = containsPreservedNative(child, resolvedOpts);
 
-      if (keepVisible) {
-        if (child.hasAttribute('data-agyloom-native-hidden')) {
-          child.removeAttribute('data-agyloom-native-hidden');
-        }
-        const subTriggers = child.querySelectorAll(
-          '[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="thinking-collapsible-trigger"], [data-testid="thinking-collapsible-content"]'
-        );
-        for (const sub of subTriggers) {
-          const tid = sub.getAttribute('data-testid');
-          if (tid === 'thinking-collapsible-content') {
-            const box = sub.closest('.overflow-y-auto') || sub.closest('.relative');
-            if (box && box !== child && child.contains(box) && containsPreservedNative(box, resolvedOpts)) {
-              box.removeAttribute('data-agyloom-native-hidden');
-              if (!containsPreservedNative(sub, resolvedOpts)) {
-                sub.setAttribute('data-agyloom-native-hidden', '1');
-              }
-            } else {
-              const hideBox = (box && box !== child && child.contains(box)) ? box : sub;
-              if (hideBox && !containsPreservedNative(hideBox, resolvedOpts)) {
-                hideBox.setAttribute('data-agyloom-native-hidden', '1');
-              }
-            }
-            continue;
-          }
-          const rel = sub.closest('.relative');
-          const relHasPreserved = Boolean(rel && child.contains(rel) && containsPreservedNative(rel, resolvedOpts));
-          if (relHasPreserved && rel) {
-            rel.removeAttribute('data-agyloom-native-hidden');
-            for (const rc of rel.children) {
-              if (rc.hasAttribute('data-agyloom-owned')) continue;
-              if (containsPreservedNative(rc, resolvedOpts)) {
-                rc.removeAttribute('data-agyloom-native-hidden');
-              } else {
-                rc.setAttribute('data-agyloom-native-hidden', '1');
-              }
-            }
-          } else {
-            const hideTarget = (rel && rel !== child && child.contains(rel)) ? rel : sub;
-            if (hideTarget && !containsPreservedNative(hideTarget, resolvedOpts)) {
-              hideTarget.setAttribute('data-agyloom-native-hidden', '1');
-              if (hideTarget === sub && sub.nextElementSibling && !containsPreservedNative(sub.nextElementSibling, resolvedOpts)) {
-                sub.nextElementSibling.setAttribute('data-agyloom-native-hidden', '1');
-              }
+      const keepVisible = containsPreservedNative(child, resolvedOpts);
+      if (!keepVisible) {
+        setAttrIfChanged(child, 'data-agyloom-native-hidden', '1');
+        continue;
+      }
+
+      removeAttrIfPresent(child, 'data-agyloom-native-hidden');
+
+      // Scrub any mixed native process chrome living alongside kept final reply or active prompt
+      if (keptNativeNode && child !== keptNativeNode && child.contains(keptNativeNode)) {
+        let cur = keptNativeNode;
+        while (cur && cur !== child) {
+          const parent = cur.parentElement;
+          if (!parent) break;
+          for (const sib of parent.children) {
+            if (sib === cur || sib.hasAttribute('data-agyloom-owned')) continue;
+            if (!containsInteractivePrompt(sib)) {
+              setAttrIfChanged(sib, 'data-agyloom-native-hidden', '1');
             }
           }
+          cur = parent;
         }
-        for (const planEl of child.querySelectorAll('[data-testid="step-plan"]')) {
-          if (hideStepPlan) {
-            planEl.setAttribute('data-agyloom-native-hidden', '1');
-          } else if (planEl.hasAttribute('data-agyloom-native-hidden')) {
-            planEl.removeAttribute('data-agyloom-native-hidden');
-          }
-          const siblings = planEl.parentElement ? planEl.parentElement.children : [];
-          for (const sib of siblings) {
-            if (sib === planEl || containsPreservedNative(sib, resolvedOpts)) continue;
-            sib.setAttribute('data-agyloom-native-hidden', '1');
-          }
+      }
+
+      const subProcs = child.querySelectorAll(processSelector);
+      for (const sub of subProcs) {
+        if (keptNativeNode && sub.contains(keptNativeNode)) continue;
+        if (containsInteractivePrompt(sub)) continue;
+        const tid = sub.getAttribute('data-testid');
+        if (tid === 'thinking-collapsible-content') {
+          const box = sub.closest('.overflow-y-auto') || sub.closest('.relative');
+          const hideBox = (box && box !== child && child.contains(box) && !containsPreservedNative(box, resolvedOpts)) ? box : sub;
+          setAttrIfChanged(hideBox, 'data-agyloom-native-hidden', '1');
+          continue;
         }
-      } else if (hasCollapsible || child.hasAttribute('data-step-index') || (hideStepPlan && child.querySelector('[data-testid="step-plan"], [data-testid="step-plan-chip"]'))) {
-        child.setAttribute('data-agyloom-native-hidden', '1');
-      } else if (child.hasAttribute('data-agyloom-native-hidden')) {
-        child.removeAttribute('data-agyloom-native-hidden');
+        const rel = sub.closest('.relative');
+        if (rel && rel !== child && child.contains(rel) && containsPreservedNative(rel, resolvedOpts)) {
+          for (const rc of rel.children) {
+            if (rc.hasAttribute('data-agyloom-owned')) continue;
+            if (!containsPreservedNative(rc, resolvedOpts)) {
+              setAttrIfChanged(rc, 'data-agyloom-native-hidden', '1');
+            }
+          }
+        } else {
+          const hideTarget = (rel && rel !== child && child.contains(rel)) ? rel : sub;
+          setAttrIfChanged(hideTarget, 'data-agyloom-native-hidden', '1');
+        }
       }
     }
+  }
+
+  function copyTextToClipboard(text) {
+    const str = String(text ?? '');
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(str).catch(() => fallbackCopyText(str));
+    }
+    fallbackCopyText(str);
+    return Promise.resolve();
+  }
+
+  function fallbackCopyText(str) {
+    const ta = document.createElement('textarea');
+    ta.value = str;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (_) {}
+    ta.remove();
+  }
+
+  const JSON_TOKEN_RE = /("(?:\\u[\da-fA-F]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g;
+
+  function appendHighlightedJson(preEl, jsonText) {
+    const frag = document.createDocumentFragment();
+    const str = String(jsonText || '');
+    let lastIdx = 0;
+    JSON_TOKEN_RE.lastIndex = 0;
+    let m;
+    while ((m = JSON_TOKEN_RE.exec(str)) !== null) {
+      if (m.index > lastIdx) {
+        frag.appendChild(document.createTextNode(str.slice(lastIdx, m.index)));
+      }
+      const tok = m[0];
+      const span = document.createElement('span');
+      if (m[2]) {
+        span.className = 'agyloom-tok-key';
+      } else if (tok.charCodeAt(0) === 34) {
+        span.className = 'agyloom-tok-str';
+      } else if (tok === 'true' || tok === 'false') {
+        span.className = 'agyloom-tok-bool';
+      } else if (tok === 'null') {
+        span.className = 'agyloom-tok-null';
+      } else {
+        span.className = 'agyloom-tok-num';
+      }
+      span.textContent = tok;
+      frag.appendChild(span);
+      lastIdx = m.index + tok.length;
+    }
+    if (lastIdx < str.length) {
+      frag.appendChild(document.createTextNode(str.slice(lastIdx)));
+    }
+    preEl.appendChild(frag);
+  }
+
+  function parseCardSection(rawText, defaultLabel) {
+    const txt = String(rawText || '').trim();
+    const m = txt.match(/^(Arguments|Response|Input|Output):\n([\s\S]*)$/);
+    const label = m ? m[1] : defaultLabel;
+    const body = m ? m[2] : txt;
+    const trimmed = body.trim();
+    const looksJson = (trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'));
+    return { label, body, isJson: looksJson && body.length <= 40000 };
+  }
+
+  function buildCardSectionEl(rawText, defaultLabel, isOutput = false) {
+    const { label, body, isJson } = parseCardSection(rawText, defaultLabel);
+    const wrap = document.createElement('div');
+    wrap.className = isOutput ? 'agyloom-card-section-wrap agyloom-card-output' : 'agyloom-card-section-wrap';
+
+    const head = document.createElement('div');
+    head.className = 'agyloom-card-section-head';
+    const lbl = document.createElement('span');
+    lbl.className = 'agyloom-card-section-label';
+    lbl.textContent = isJson ? `${label} · JSON` : label;
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'agyloom-card-copy-btn';
+    copyBtn.textContent = 'Copy';
+    copyBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      copyTextToClipboard(body).then(() => {
+        copyBtn.textContent = 'Copied';
+        copyBtn.setAttribute('data-copied', '1');
+        setTimeout(() => {
+          if (copyBtn.isConnected) {
+            copyBtn.textContent = 'Copy';
+            copyBtn.removeAttribute('data-copied');
+          }
+        }, 1200);
+      });
+    });
+    head.appendChild(lbl);
+    head.appendChild(copyBtn);
+    wrap.appendChild(head);
+
+    const pre = document.createElement('pre');
+    pre.className = 'agyloom-card-section';
+    if (isJson) {
+      appendHighlightedJson(pre, body);
+    } else {
+      pre.textContent = body;
+    }
+    wrap.appendChild(pre);
+    return wrap;
   }
 
   function buildToolCardElement(item) {
@@ -2261,16 +2359,10 @@
     const cardBody = document.createElement('div');
     cardBody.className = 'agyloom-card-body';
     if (cardInput) {
-      const preIn = document.createElement('pre');
-      preIn.className = 'agyloom-card-section';
-      preIn.textContent = cardInput;
-      cardBody.appendChild(preIn);
+      cardBody.appendChild(buildCardSectionEl(cardInput, item.cat === 'terminal' ? 'Command' : 'Input', false));
     }
     if (cardOutput) {
-      const preOut = document.createElement('pre');
-      preOut.className = 'agyloom-card-section';
-      preOut.textContent = cardOutput;
-      cardBody.appendChild(preOut);
+      cardBody.appendChild(buildCardSectionEl(cardOutput, 'Output', true));
     }
     card.appendChild(cardBody);
     return card;
@@ -3050,7 +3142,7 @@
       }
     }
 
-    respEl.__agyloomHideOpts = { hideStepPlan: hasNativePlan, hiddenReplySteps };
+    respEl.__agyloomHideOpts = { hideStepPlan: true, hiddenReplySteps, keptNativeNode: nativeKeptNode };
     markNativeHidden(respEl, respEl.__agyloomHideOpts);
 
     // Reconcile top Sticky Dock (Header 2 lines + Pinned Step Plan)
@@ -3133,33 +3225,62 @@
       pinnedPlanSlot = dock.querySelector(':scope > .agyloom-pinned-plan-slot');
     }
 
-    // Sync pinned collapsible [data-testid="step-plan"] inside Sticky Dock
+    // Sync pinned collapsible step-plan (full native step-plan clone, or unified chip/update_steps fallback)
     let hasRunningPlan = false;
     if (pinnedPlanSlot) {
-      if (nativePlanEl) {
-        const planItems = Array.from(nativePlanEl.querySelectorAll('[data-testid="step-plan-item"]'));
-        const totalSteps = planItems.length;
+      const nativeChipEl = !nativePlanEl ? stepList.querySelector('[data-testid="step-plan-chip"]') : null;
+      const fallbackPlanItems = !nativePlanEl
+        ? (extractStepPlanFromChip(nativeChipEl) || (Array.isArray(model.latestUpdateSteps) && model.latestUpdateSteps.length > 0
+            ? model.latestUpdateSteps.map(it => ({
+                title: String(it?.title || '').trim(),
+                status: String(it?.status || 'pending'),
+                isRunning: it?.status === 'in_progress'
+              })).filter(it => it.title)
+            : null))
+        : null;
+
+      if (nativePlanEl || (fallbackPlanItems && fallbackPlanItems.length > 0)) {
+        let totalSteps = 0;
         let doneSteps = 0;
-        let activeItem = null;
-        const planSigParts = [nativePlanEl.getAttribute('data-ag-sp-running') || '', String(totalSteps)];
-        for (let pi = 0; pi < planItems.length; pi++) {
-          const li = planItems[pi];
-          const stAttr = li.getAttribute('data-status') || '';
-          if (stAttr === 'done') doneSteps++;
-          else if (!activeItem && stAttr === 'in_progress') activeItem = li;
-          const lbl = li.querySelector('[title]')?.getAttribute('title') || li.textContent || '';
-          planSigParts.push(`${stAttr}:${lbl.trim()}`);
+        let activeTitle = '';
+        let planSig = '';
+
+        if (nativePlanEl) {
+          const planItems = Array.from(nativePlanEl.querySelectorAll('[data-testid="step-plan-item"]'));
+          totalSteps = planItems.length;
+          let activeItem = null;
+          const planSigParts = ['native', nativePlanEl.getAttribute('data-ag-sp-running') || '', String(totalSteps)];
+          for (let pi = 0; pi < planItems.length; pi++) {
+            const li = planItems[pi];
+            const stAttr = li.getAttribute('data-status') || '';
+            if (stAttr === 'done') doneSteps++;
+            else if (!activeItem && stAttr === 'in_progress') activeItem = li;
+            const lbl = li.querySelector('[title]')?.getAttribute('title') || li.textContent || '';
+            planSigParts.push(`${stAttr}:${lbl.trim()}`);
+          }
+          activeTitle = activeItem
+            ? (activeItem.querySelector('[title]')?.getAttribute('title') || activeItem.textContent || '').replace(/\s*In progress\s*$/i, '').trim()
+            : '';
+          planSig = planSigParts.join('|');
+          hasRunningPlan = Boolean(
+            nativePlanEl.getAttribute('data-ag-sp-running') === '1' ||
+            activeItem ||
+            nativePlanEl.querySelector('[data-testid="status-loading-spinner"]')
+          );
+        } else {
+          totalSteps = fallbackPlanItems.length;
+          const planSigParts = ['chip', String(totalSteps)];
+          for (let pi = 0; pi < fallbackPlanItems.length; pi++) {
+            const it = fallbackPlanItems[pi];
+            if (it.status === 'done') doneSteps++;
+            else if (!activeTitle && it.isRunning) activeTitle = it.title;
+            planSigParts.push(`${it.status}:${it.title}`);
+          }
+          planSig = planSigParts.join('|');
+          hasRunningPlan = fallbackPlanItems.some(it => it.isRunning);
         }
-        const activeTitle = activeItem
-          ? (activeItem.querySelector('[title]')?.getAttribute('title') || activeItem.textContent || '').replace(/\s*In progress\s*$/i, '').trim()
-          : '';
+
         const allStepsDone = totalSteps > 0 && doneSteps === totalSteps;
-        const planSig = planSigParts.join('|');
-        hasRunningPlan = Boolean(
-          nativePlanEl.getAttribute('data-ag-sp-running') === '1' ||
-          activeItem ||
-          nativePlanEl.querySelector('[data-testid="status-loading-spinner"]')
-        );
 
         let planToggle = pinnedPlanSlot.querySelector(':scope > .agyloom-plan-toggle');
         let planBody = pinnedPlanSlot.querySelector(':scope > .agyloom-pinned-plan-body');
@@ -3173,10 +3294,13 @@
           planToggle.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            persistTurnPlanCollapsed(ts, !ts.planCollapsed);
-            pinnedPlanSlot.setAttribute('data-plan-open', ts.planCollapsed ? '0' : '1');
-            planToggle.setAttribute('aria-expanded', ts.planCollapsed ? 'false' : 'true');
-            planToggle.title = ts.planCollapsed ? 'Click to expand step plan' : 'Click to collapse step plan';
+            const isCurrentlyOpen = pinnedPlanSlot.getAttribute('data-plan-open') === '1';
+            const nextCollapsed = isCurrentlyOpen;
+            ts.planUserToggled = true;
+            persistTurnPlanCollapsed(ts, nextCollapsed);
+            pinnedPlanSlot.setAttribute('data-plan-open', nextCollapsed ? '0' : '1');
+            planToggle.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+            planToggle.title = nextCollapsed ? 'Click to expand step plan' : 'Click to collapse step plan';
           });
           planToggle.title = 'Click to collapse step plan';
 
@@ -3188,7 +3312,7 @@
           pinnedPlanSlot.appendChild(planBody);
         }
 
-        const planOpen = !ts.planCollapsed;
+        const planOpen = nativePlanEl ? !ts.planCollapsed : (ts.planUserToggled ? !ts.planCollapsed : hasRunningPlan);
         setAttrIfChanged(pinnedPlanSlot, 'data-plan-open', planOpen ? '1' : '0');
         setAttrIfChanged(planToggle, 'aria-expanded', planOpen ? 'true' : 'false');
         const nextPlanTitle = planOpen ? 'Click to collapse step plan' : 'Click to expand step plan';
@@ -3205,7 +3329,33 @@
 
         if (pinnedPlanSlot.dataset.agyloomPlanSig !== planSig) {
           pinnedPlanSlot.dataset.agyloomPlanSig = planSig;
-          schedulePinnedPlanSync(pinnedPlanSlot, nativePlanEl, planBody, planSig);
+          if (nativePlanEl) {
+            schedulePinnedPlanSync(pinnedPlanSlot, nativePlanEl, planBody, planSig);
+          } else {
+            pendingPinnedPlanSyncs.delete(pinnedPlanSlot);
+            pinnedPlanSlot.__agyloomPendingPlan = null;
+            const list = document.createElement('ul');
+            list.className = 'agyloom-plan-list';
+            list.setAttribute('data-agyloom-owned', '1');
+            for (let pi = 0; pi < fallbackPlanItems.length; pi++) {
+              const it = fallbackPlanItems[pi];
+              const li = document.createElement('li');
+              li.className = 'agyloom-plan-item';
+              li.setAttribute('data-status', it.status);
+              li.setAttribute('data-agyloom-owned', '1');
+              const marker = document.createElement('span');
+              marker.className = 'agyloom-plan-marker';
+              marker.setAttribute('aria-hidden', 'true');
+              marker.textContent = it.status === 'done' ? '✓' : (it.status === 'skipped' || it.status === 'failed' ? '–' : '');
+              const txt = document.createElement('span');
+              txt.className = 'agyloom-plan-item-title';
+              txt.textContent = it.title;
+              li.appendChild(marker);
+              li.appendChild(txt);
+              list.appendChild(li);
+            }
+            planBody.replaceChildren(list);
+          }
         }
       } else if (pinnedPlanSlot.childElementCount > 0) {
         pendingPinnedPlanSyncs.delete(pinnedPlanSlot);
@@ -3818,7 +3968,7 @@
 
     cachedSnapshot = {
       injected: true,
-      version: '0.3.0',
+      version: '0.3.1',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4260,7 +4410,7 @@
   scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.3.0',
+    version: '0.3.1',
     sync: () => syncAll(false),
     flush: () => {
       if (rafId !== null) {

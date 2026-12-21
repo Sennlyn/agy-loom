@@ -161,6 +161,9 @@ html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid
 html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="thinking-collapsible-content"],
 html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="worked-for-collapsible"],
 html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="tool-group-collapsible"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="step-plan"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="step-plan-chip"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="system-message-row"],
 [data-agyloom-native-hidden="1"] {
   display: none !important;
 }
@@ -341,6 +344,69 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl[da
 
 .agyloom-pinned-plan-slot [data-testid="step-plan"] {
   margin: 0 !important;
+}
+
+.agyloom-plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--agyloom-card-border);
+  background: var(--agyloom-card-bg);
+}
+
+.agyloom-plan-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--agyloom-muted);
+}
+
+.agyloom-plan-item[data-status="in_progress"] {
+  color: var(--agyloom-ink-strong);
+  font-weight: 500;
+}
+
+.agyloom-plan-item[data-status="done"] {
+  color: var(--agyloom-muted);
+}
+
+.agyloom-plan-marker {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+  border: 1.25px solid var(--agyloom-chip-border);
+  color: var(--agyloom-subtle);
+}
+
+.agyloom-plan-item[data-status="done"] .agyloom-plan-marker {
+  border-color: color-mix(in srgb, var(--agyloom-ok-fg) 45%, transparent);
+  background: var(--agyloom-ok-bg);
+  color: var(--agyloom-ok-fg);
+}
+
+.agyloom-plan-item[data-status="in_progress"] .agyloom-plan-marker {
+  border-color: var(--agyloom-skill-muted);
+  background: var(--agyloom-skill-bg);
+  box-shadow: inset 0 0 0 3px var(--agyloom-surface);
+}
+
+.agyloom-plan-item-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .agyloom-live-focus {
@@ -1737,23 +1803,86 @@ html[data-agyloom-mode="enhanced"] [data-testid="agent-response"] .rounded-xl[da
 }
 
 .agyloom-card-body {
-  max-height: 260px;
+  max-height: 300px;
   overflow: auto;
-  padding: 10px 12px;
+  padding: 0;
+}
+
+.agyloom-card-section-wrap {
+  padding: 8px 12px 10px;
+}
+
+.agyloom-card-section-wrap + .agyloom-card-section-wrap {
+  border-top: 1px solid var(--agyloom-line);
+}
+
+.agyloom-card-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.agyloom-card-section-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--agyloom-subtle);
+}
+
+.agyloom-card-copy-btn {
+  appearance: none;
+  border: 1px solid var(--agyloom-card-border);
+  background: var(--agyloom-pill-bg);
+  color: var(--agyloom-muted);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.agyloom-card-copy-btn:hover {
+  background: var(--agyloom-pill-hover);
+  color: var(--agyloom-ink-strong);
+}
+
+.agyloom-card-copy-btn[data-copied="1"] {
+  color: var(--agyloom-ok-fg);
+  border-color: color-mix(in srgb, var(--agyloom-ok-fg) 40%, transparent);
+  background: var(--agyloom-ok-bg);
 }
 
 .agyloom-card-section {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;
+  font-size: 11.5px;
+  line-height: 1.55;
 }
 
-.agyloom-card-section + .agyloom-card-section {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--agyloom-line);
+.agyloom-card-output .agyloom-card-section {
   color: var(--agyloom-muted);
 }
+
+/* Lightweight JSON syntax coloring (Light) */
+.agyloom-tok-key { color: #7c3aed; }
+.agyloom-tok-str { color: #15803d; }
+.agyloom-tok-num { color: #b45309; }
+.agyloom-tok-bool { color: #2563eb; }
+.agyloom-tok-null { color: #64748b; font-style: italic; }
+
+/* Lightweight JSON syntax coloring (Dark) */
+:root[data-agyloom-theme="dark"] .agyloom-tok-key { color: #c4b5fd; }
+:root[data-agyloom-theme="dark"] .agyloom-tok-str { color: #86efac; }
+:root[data-agyloom-theme="dark"] .agyloom-tok-num { color: #fcd34d; }
+:root[data-agyloom-theme="dark"] .agyloom-tok-bool { color: #93c5fd; }
+:root[data-agyloom-theme="dark"] .agyloom-tok-null { color: #94a3b8; }
 
 @keyframes agyloom-soft-focus {
   0% { box-shadow: 0 0 0 2px var(--agyloom-mcp-bd); }
