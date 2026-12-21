@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-21
+
+### Fixed
+
+- Fixed answered `ask_question` confirmations leaving a blank gap between an intermediate reply and the follow-up reply once thinking chains auto-collapse (since `v0.3.1` hid the native readonly `ask-question-entry-readonly` card).
+- Parsed structured Q&A data directly from Antigravity's `completedInteractions` (`askQuestion.responses`, including selected options, `writeInResponse`, `skipped`, and `cancelled`) and fixed JSON-stringified `args.questions` handling, eliminating raw protobuf dumps that mixed all options into the answer output.
+
+### Added
+
+- Promoted answered `ask_question` items into compact standalone `.agyloom-qa-summary` confirmation cards positioned chronologically in the timeline (outside collapsible chains, so your confirmed choice always stays visible between the question prompt and the next reply). Clicking expands all original options with the chosen answer highlighted.
+
 ## [0.3.1] - 2026-12-21
 
 ### Fixed

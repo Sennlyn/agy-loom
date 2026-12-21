@@ -767,86 +767,162 @@
       const metaArgs = safeParseJson(st?.metadata?.toolCall?.argumentsJson);
       const tcArgs = safeParseJson(plannerTc?.argumentsJson);
       const stepValArgs = st?.step?.value?.args;
+      const parseQuestionsField = (val) => {
+        if (Array.isArray(val)) return val;
+        if (typeof val === 'string' && val.trim().startsWith('[')) {
+          const parsed = safeParseJson(val);
+          if (Array.isArray(parsed)) return parsed;
+        }
+        return null;
+      };
       const pickQuestions = (...objs) => {
         for (const o of objs) {
-          if (o && Array.isArray(o.questions) && o.questions.length > 0) return o.questions;
+          if (!o || typeof o !== 'object') continue;
+          const arr = parseQuestionsField(o.questions);
+          if (arr && arr.length > 0) return arr;
         }
         return [];
       };
       const qs = pickQuestions(argsObj, stepValArgs, metaArgs, tcArgs, st?.step?.value);
 
-      // Extract clean strings from result payload (JSON or Protobuf)
-      let jsonPayload = null;
-      if (payloadBytes instanceof Uint8Array && payloadBytes.length > 0) {
-        const rawTxt = textDecoder.decode(payloadBytes).trim();
-        if (rawTxt.startsWith('{') || rawTxt.startsWith('[')) {
-          jsonPayload = safeParseJson(rawTxt);
+      // Primary source: structured Antigravity completedInteractions protobuf object
+      let qaEntries = [];
+      let qaCancelled = false;
+      const interactions = Array.isArray(st?.completedInteractions) ? st.completedInteractions : [];
+      for (const ci of interactions) {
+        const respInt = ci?.response?.interaction;
+        if (respInt?.case === 'askQuestion' && respInt.value) {
+          qaCancelled = Boolean(respInt.value.cancelled);
+          const respList = Array.isArray(respInt.value.responses) ? respInt.value.responses : [];
+          if (respList.length > 0) {
+            qaEntries = respList.map((entry) => {
+              const opts = Array.isArray(entry?.options)
+                ? entry.options.map(o => ({ id: String(o?.id ?? ''), text: String(o?.text ?? '').trim() })).filter(o => o.text)
+                : [];
+              const selIds = new Set(Array.isArray(entry?.selectedOptionIds) ? entry.selectedOptionIds.map(String) : []);
+              const selectedTexts = opts.filter(o => selIds.has(o.id)).map(o => o.text);
+              const writeIn = String(entry?.writeInResponse || '').trim();
+              const skipped = Boolean(entry?.skipped);
+              return {
+                question: String(entry?.question || '').trim(),
+                options: opts,
+                selectedIds: Array.from(selIds),
+                selectedTexts,
+                writeInResponse: writeIn,
+                skipped
+              };
+            }).filter(e => e.question || e.selectedTexts.length || e.writeInResponse);
+            break;
+          }
         }
       }
-      const protoStrings = jsonPayload ? [] : extractProtobufStrings(payloadBytes);
-      const uniqStrings = [];
-      const seenStr = new Set();
-      for (const s of protoStrings) {
-        if (!s || seenStr.has(s)) continue;
-        seenStr.add(s);
-        uniqStrings.push(s);
+      if (qaEntries.length === 0) {
+        for (const ci of interactions) {
+          const reqInt = ci?.request?.interaction;
+          if (reqInt?.case === 'askQuestion' && Array.isArray(reqInt.value?.questions)) {
+            qaEntries = reqInt.value.questions.map((entry) => {
+              const opts = Array.isArray(entry?.options)
+                ? entry.options.map(o => ({ id: String(o?.id ?? ''), text: String(o?.text ?? '').trim() })).filter(o => o.text)
+                : [];
+              const selIds = new Set(Array.isArray(entry?.selectedOptionIds) ? entry.selectedOptionIds.map(String) : []);
+              const selectedTexts = opts.filter(o => selIds.has(o.id)).map(o => o.text);
+              return {
+                question: String(entry?.question || '').trim(),
+                options: opts,
+                selectedIds: Array.from(selIds),
+                selectedTexts,
+                writeInResponse: String(entry?.writeInResponse || '').trim(),
+                skipped: Boolean(entry?.skipped)
+              };
+            }).filter(e => e.question);
+            if (qaEntries.length > 0) break;
+          }
+        }
       }
 
-      // Also check stepRenderInfo contentBlocks if any
-      const blockTexts = [];
-      for (const b of (Array.isArray(sri?.contentBlocks) ? sri.contentBlocks : [])) {
-        const val = b?.block?.value;
-        if (typeof val === 'string' && val.trim()) blockTexts.push(val.trim());
-        else if (val?.output && String(val.output).trim()) blockTexts.push(String(val.output).trim());
-        else if (val?.text && String(val.text).trim()) blockTexts.push(String(val.text).trim());
+      // Extract clean strings from result payload (JSON or Protobuf) only as fallback when structured entries are absent
+      let jsonPayload = null;
+      let uniqStrings = [];
+      let blockTexts = [];
+      if (qaEntries.length === 0) {
+        if (payloadBytes instanceof Uint8Array && payloadBytes.length > 0) {
+          const rawTxt = textDecoder.decode(payloadBytes).trim();
+          if (rawTxt.startsWith('{') || rawTxt.startsWith('[')) {
+            jsonPayload = safeParseJson(rawTxt);
+          }
+        }
+        const protoStrings = jsonPayload ? [] : extractProtobufStrings(payloadBytes);
+        const seenStr = new Set();
+        for (const s of protoStrings) {
+          if (!s || seenStr.has(s)) continue;
+          seenStr.add(s);
+          uniqStrings.push(s);
+        }
+        for (const b of (Array.isArray(sri?.contentBlocks) ? sri.contentBlocks : [])) {
+          const val = b?.block?.value;
+          if (typeof val === 'string' && val.trim()) blockTexts.push(val.trim());
+          else if (val?.output && String(val.output).trim()) blockTexts.push(String(val.output).trim());
+          else if (val?.text && String(val.text).trim()) blockTexts.push(String(val.text).trim());
+        }
       }
 
-      const rawTitle = qs[0]?.question || textTitle || sri?.title || uniqStrings[0] || 'Interactive prompt';
+      const rawTitle = qaEntries[0]?.question || qs[0]?.question || textTitle || sri?.title || uniqStrings[0] || 'Interactive prompt';
       const firstQ = String(rawTitle).trim();
       const qTarget = firstQ.length > 56 ? `${firstQ.slice(0, 55)}…` : firstQ;
 
-      const questionSet = new Set(qs.map(q => String(q.question || '').trim()).filter(Boolean));
-      const optionSet = new Set();
-      for (const q of qs) {
-        if (Array.isArray(q.options)) {
-          for (const o of q.options) optionSet.add(String(o || '').trim());
-        }
-      }
-
-      // Build questions/options input section
       let cardInput = '';
-      if (qs.length > 0) {
-        cardInput = qs.map((q, idx) => {
-          const opts = Array.isArray(q.options) ? q.options.map(o => `  · ${o}`).join('\n') : '';
-          return `${idx + 1}. ${q.question || ''}${opts ? '\n' + opts : ''}`;
-        }).join('\n\n');
-      } else if (uniqStrings.length > 0) {
-        const qLines = uniqStrings.filter(s => s.includes('？') || s.includes('?'));
-        if (qLines.length > 0) {
-          cardInput = qLines.map((q, idx) => `${idx + 1}. ${q}`).join('\n');
-        }
-      }
-
-      // Build selected answer(s) output section
       let cardOutput = '';
-      if (jsonPayload) {
-        cardOutput = prettyJson(jsonPayload);
-      } else if (blockTexts.length > 0) {
-        cardOutput = blockTexts.join('\n');
+      if (qaEntries.length > 0) {
+        cardInput = qaEntries.map((q, idx) => {
+          const opts = q.options.map(o => {
+            const picked = q.selectedIds.includes(o.id);
+            return `  ${picked ? '✓' : '·'} ${o.text}`;
+          }).join('\n');
+          return `${idx + 1}. ${q.question}${opts ? '\n' + opts : ''}`;
+        }).join('\n\n');
+        cardOutput = qaEntries.map((q, idx) => {
+          const prefix = qaEntries.length > 1 ? `Q${idx + 1}: ` : '';
+          if (q.selectedTexts.length > 0) return `${prefix}✓ ${q.selectedTexts.join(' / ')}`;
+          if (q.writeInResponse) return `${prefix}✓ ${q.writeInResponse}`;
+          if (q.skipped) return `${prefix}Skipped`;
+          return `${prefix}${qaCancelled ? 'Cancelled' : 'Pending'}`;
+        }).join('\n');
       } else {
-        const directAns = st?.step?.value?.answers || st?.step?.value?.answer || st?.step?.value?.response;
-        if (directAns) {
-          cardOutput = typeof directAns === 'string' ? directAns : prettyJson(directAns);
+        const questionSet = new Set(qs.map(q => String(q.question || '').trim()).filter(Boolean));
+        const optionSet = new Set();
+        for (const q of qs) {
+          if (Array.isArray(q.options)) {
+            for (const o of q.options) optionSet.add(String(o || '').trim());
+          }
+        }
+        if (qs.length > 0) {
+          cardInput = qs.map((q, idx) => {
+            const opts = Array.isArray(q.options) ? q.options.map(o => `  · ${o}`).join('\n') : '';
+            return `${idx + 1}. ${q.question || ''}${opts ? '\n' + opts : ''}`;
+          }).join('\n\n');
         } else if (uniqStrings.length > 0) {
-          // Separate likely answers from raw question prompts (keep chosen option text even if in optionSet!)
-          const nonQuestions = uniqStrings.filter(s => !questionSet.has(s) && !(s.includes('？') && !s.startsWith('A') && s.length > 15 && uniqStrings.length > 1));
-          const picked = nonQuestions.length > 0 ? nonQuestions : uniqStrings;
-          // If protobuf payload stored [question, opt1, opt2, ... , chosen], try extracting A1: lines or trailing selection
-          const formattedLines = picked.map((s) => {
-            if (/^(?:Duration:|A\d+:)/.test(s)) return s;
-            return optionSet.has(s) ? `✓ ${s}` : s;
-          });
-          cardOutput = formattedLines.join('\n');
+          const qLines = uniqStrings.filter(s => s.includes('？') || s.includes('?'));
+          if (qLines.length > 0) {
+            cardInput = qLines.map((q, idx) => `${idx + 1}. ${q}`).join('\n');
+          }
+        }
+        if (jsonPayload) {
+          cardOutput = prettyJson(jsonPayload);
+        } else if (blockTexts.length > 0) {
+          cardOutput = blockTexts.join('\n');
+        } else {
+          const directAns = st?.step?.value?.answers || st?.step?.value?.answer || st?.step?.value?.response;
+          if (directAns) {
+            cardOutput = typeof directAns === 'string' ? directAns : prettyJson(directAns);
+          } else if (uniqStrings.length > 0) {
+            const nonQuestions = uniqStrings.filter(s => !questionSet.has(s) && !(s.includes('？') && !s.startsWith('A') && s.length > 15 && uniqStrings.length > 1));
+            const picked = nonQuestions.length > 0 ? nonQuestions : uniqStrings;
+            const formattedLines = picked.map((s) => {
+              if (/^(?:Duration:|A\d+:)/.test(s)) return s;
+              return optionSet.has(s) ? `✓ ${s}` : s;
+            });
+            cardOutput = formattedLines.join('\n');
+          }
         }
       }
 
@@ -858,16 +934,18 @@
         type: 'tool',
         id: fallbackId,
         cat: 'question',
-        verb: isRunning ? 'Waiting' : 'Confirmed',
+        verb: isRunning ? 'Waiting' : (qaCancelled ? 'Cancelled' : 'Confirmed'),
         target: qTarget,
         title: firstQ,
-        pillRight: latency ? { text: latency } : (qs.length > 1 ? { text: `${qs.length} questions` } : null),
+        pillRight: latency ? { text: latency } : ((qaEntries.length || qs.length) > 1 ? { text: `${qaEntries.length || qs.length} questions` } : null),
         latency,
         isRunning,
         cardMetaLeft: 'ask_question',
-        cardMetaRight: latency || (isRunning ? 'Waiting for input' : 'Answered'),
+        cardMetaRight: latency || (isRunning ? 'Waiting for input' : (qaCancelled ? 'Cancelled' : 'Answered')),
         cardInput,
-        cardOutput
+        cardOutput,
+        qaEntries,
+        qaCancelled
       });
     }
 
@@ -1213,10 +1291,43 @@
       }
     };
 
+    const pushPhaseWithStandaloneQa = (phase, idSuffix = '') => {
+      const answeredQas = [];
+      const remainingChildren = [];
+      for (const ch of (phase.children || [])) {
+        if (ch && ch.cat === 'question' && !ch.isRunning) answeredQas.push(ch);
+        else remainingChildren.push(ch);
+      }
+      if (answeredQas.length === 0) {
+        curChain.push(phase);
+        return;
+      }
+      if (phase.hasThinking) {
+        curChain.push({ ...phase, replyText: '', children: [] });
+      }
+      flushChain();
+      for (const qa of answeredQas) {
+        segments.push({ type: 'qa', id: `qa_${qa.id}`, item: qa });
+      }
+      if (remainingChildren.length > 0) {
+        curChain.push({
+          ...phase,
+          id: `${phase.id}${idSuffix}__after_qa`,
+          kind: 'followup',
+          hasThinking: false,
+          thinkingText: '',
+          replyText: '',
+          durSec: 0,
+          isStreaming: false,
+          children: remainingChildren
+        });
+      }
+    };
+
     for (const phase of phases) {
       const reply = String(phase?.replyText || '').trim();
       if (!reply) {
-        curChain.push(phase);
+        pushPhaseWithStandaloneQa(phase, '');
         continue;
       }
 
@@ -1232,7 +1343,7 @@
       });
 
       if (phase.children.length > 0) {
-        curChain.push({
+        pushPhaseWithStandaloneQa({
           ...phase,
           id: `${phase.id}__post_reply`,
           kind: 'followup',
@@ -1242,7 +1353,7 @@
           durSec: 0,
           isStreaming: false,
           children: phase.children
-        });
+        }, '__post');
       }
     }
 
@@ -2997,7 +3108,7 @@
 
     const cleanupOwned = () => {
       respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"] > .agyloom-chain-body').forEach(b => unobserveChainBodyResize(b));
-      respEl.querySelectorAll(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"], :scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"], :scope > .agyloom-live-focus[data-agyloom-owned="1"]').forEach(el => el.remove());
+      respEl.querySelectorAll(':scope > .agyloom-sticky-dock[data-agyloom-owned="1"], :scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"], :scope > .agyloom-qa-summary[data-agyloom-owned="1"], :scope > .agyloom-live-focus[data-agyloom-owned="1"]').forEach(el => el.remove());
       const prevTs = turnStates.get(respEl);
       if (prevTs?.segmentStates) prevTs.segmentStates.clear();
     };
@@ -3714,6 +3825,149 @@
         continue;
       }
 
+      if (seg.type === 'qa') {
+        const qaId = seg.id;
+        const item = seg.item;
+        const entries = Array.isArray(item.qaEntries) ? item.qaEntries : [];
+        const hasOptions = entries.some(e => Array.isArray(e.options) && e.options.length > 0);
+        const qaSig = `${item.verb}|${item.latency || ''}|${entries.length}|${entries.map(e => `${e.question}:${e.selectedTexts.join(',')}:${e.writeInResponse}:${e.skipped ? 1 : 0}`).join('||')}|${item.cardOutput || ''}`;
+
+        let qaEl = respEl.querySelector(`:scope > .agyloom-qa-summary[data-agyloom-seg-id="${escapeSelectorId(qaId)}"]`);
+        if (!qaEl) {
+          qaEl = document.createElement('div');
+          qaEl.className = 'agyloom-qa-summary';
+          qaEl.setAttribute('data-agyloom-owned', '1');
+          qaEl.setAttribute('data-agyloom-seg-id', qaId);
+        }
+        const isOpen = ts.expandedCards.has(qaId);
+        setAttrIfChanged(qaEl, 'data-qa-open', isOpen ? '1' : '0');
+        setAttrIfChanged(qaEl, 'data-qa-cancelled', item.qaCancelled ? '1' : '0');
+
+        if (qaEl.dataset.agyloomQaSig !== qaSig) {
+          qaEl.dataset.agyloomQaSig = qaSig;
+          qaEl.textContent = '';
+
+          const headBtn = document.createElement('button');
+          headBtn.type = 'button';
+          headBtn.className = 'agyloom-qa-head';
+          if (hasOptions) {
+            headBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+            headBtn.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const nextOpen = !ts.expandedCards.has(qaId);
+              if (nextOpen) ts.expandedCards.add(qaId);
+              else ts.expandedCards.delete(qaId);
+              qaEl.setAttribute('data-qa-open', nextOpen ? '1' : '0');
+              headBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+            });
+          } else {
+            headBtn.disabled = true;
+          }
+
+          const badge = document.createElement('span');
+          badge.className = 'agyloom-qa-badge';
+          badge.textContent = item.qaCancelled ? 'Cancelled' : 'Confirmed';
+
+          const titleEl = document.createElement('span');
+          titleEl.className = 'agyloom-qa-title';
+          titleEl.textContent = entries.length > 1 ? `${entries.length} questions` : (entries[0]?.question || item.title || 'Interactive prompt');
+
+          headBtn.appendChild(badge);
+          headBtn.appendChild(titleEl);
+
+          if (item.latency) {
+            const lat = document.createElement('span');
+            lat.className = 'agyloom-qa-latency';
+            lat.textContent = item.latency;
+            headBtn.appendChild(lat);
+          }
+          if (hasOptions) {
+            headBtn.insertAdjacentHTML('beforeend', ICONS.toolChevron);
+          }
+          qaEl.appendChild(headBtn);
+
+          const bodyEl = document.createElement('div');
+          bodyEl.className = 'agyloom-qa-body';
+
+          if (entries.length > 0) {
+            for (let ei = 0; ei < entries.length; ei++) {
+              const entry = entries[ei];
+              const row = document.createElement('div');
+              row.className = 'agyloom-qa-entry';
+
+              if (entries.length > 1 && entry.question) {
+                const qLine = document.createElement('div');
+                qLine.className = 'agyloom-qa-q';
+                qLine.textContent = `${ei + 1}. ${entry.question}`;
+                row.appendChild(qLine);
+              }
+
+              const ansLine = document.createElement('div');
+              ansLine.className = 'agyloom-qa-answer';
+              const mark = document.createElement('span');
+              mark.className = 'agyloom-qa-check';
+              const ansTxt = document.createElement('span');
+              ansTxt.className = 'agyloom-qa-answer-text';
+              if (entry.selectedTexts.length > 0) {
+                mark.textContent = '✓';
+                ansTxt.textContent = entry.selectedTexts.join(' · ');
+              } else if (entry.writeInResponse) {
+                mark.textContent = '✓';
+                ansTxt.textContent = entry.writeInResponse;
+              } else if (entry.skipped) {
+                mark.textContent = '–';
+                ansTxt.textContent = 'Skipped';
+                ansLine.setAttribute('data-muted', '1');
+              } else {
+                mark.textContent = '–';
+                ansTxt.textContent = item.qaCancelled ? 'Cancelled' : 'Unanswered';
+                ansLine.setAttribute('data-muted', '1');
+              }
+              ansLine.appendChild(mark);
+              ansLine.appendChild(ansTxt);
+              row.appendChild(ansLine);
+
+              if (entry.options.length > 0) {
+                const optsList = document.createElement('div');
+                optsList.className = 'agyloom-qa-options';
+                for (const opt of entry.options) {
+                  const selected = entry.selectedIds.includes(opt.id);
+                  const optRow = document.createElement('div');
+                  optRow.className = 'agyloom-qa-option';
+                  optRow.setAttribute('data-selected', selected ? '1' : '0');
+                  const om = document.createElement('span');
+                  om.className = 'agyloom-qa-opt-mark';
+                  om.textContent = selected ? '✓' : '·';
+                  const ot = document.createElement('span');
+                  ot.textContent = opt.text;
+                  optRow.appendChild(om);
+                  optRow.appendChild(ot);
+                  optsList.appendChild(optRow);
+                }
+                row.appendChild(optsList);
+              }
+              bodyEl.appendChild(row);
+            }
+          } else if (item.cardOutput) {
+            const ansLine = document.createElement('div');
+            ansLine.className = 'agyloom-qa-answer';
+            const ansTxt = document.createElement('span');
+            ansTxt.className = 'agyloom-qa-answer-text';
+            ansTxt.textContent = item.cardOutput;
+            ansLine.appendChild(ansTxt);
+            bodyEl.appendChild(ansLine);
+          }
+
+          qaEl.appendChild(bodyEl);
+        }
+
+        activeSegmentEls.add(qaEl);
+        if (seenKeptNative) afterStepListNodes.push(qaEl);
+        else beforeStepListNodes.push(qaEl);
+        continue;
+      }
+
       // Chain Segment
       const isChainContinuation = chainCount > 0;
       const chainKey = `chain_${chainCount}_${seg.phases[0]?.id || sIdx}`;
@@ -3802,7 +4056,7 @@
     }
 
     // Remove stale owned nodes in respEl that are no longer part of active segments
-    respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"], :scope > .agyloom-live-focus[data-agyloom-owned="1"]').forEach((el) => {
+    respEl.querySelectorAll(':scope > .agyloom-chain-root[data-agyloom-owned="1"], :scope > .agyloom-standalone-reply[data-agyloom-owned="1"], :scope > .agyloom-qa-summary[data-agyloom-owned="1"], :scope > .agyloom-live-focus[data-agyloom-owned="1"]').forEach((el) => {
       if (!activeSegmentEls.has(el)) {
         const staleBody = el.querySelector?.(':scope > .agyloom-chain-body');
         if (staleBody) unobserveChainBodyResize(staleBody);
@@ -3855,7 +4109,7 @@
       observedChainBodies.forEach(b => { try { sharedBodyResizeObserver.unobserve(b); } catch (_) {} });
       observedChainBodies.clear();
     }
-    document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"], .agyloom-chain-root[data-agyloom-owned="1"], .agyloom-standalone-reply[data-agyloom-owned="1"], .agyloom-live-focus[data-agyloom-owned="1"]').forEach(el => el.remove());
+    document.querySelectorAll('.agyloom-sticky-dock[data-agyloom-owned="1"], .agyloom-chain-root[data-agyloom-owned="1"], .agyloom-standalone-reply[data-agyloom-owned="1"], .agyloom-qa-summary[data-agyloom-owned="1"], .agyloom-live-focus[data-agyloom-owned="1"]').forEach(el => el.remove());
     document.querySelectorAll('[data-testid="agent-response"]').forEach(respEl => {
       respEl.__agyloomHideOpts = null;
       respEl.__agyloomTurnSig = '';
@@ -3968,7 +4222,7 @@
 
     cachedSnapshot = {
       injected: true,
-      version: '0.3.1',
+      version: '0.3.2',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4410,7 +4664,7 @@
   scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.3.1',
+    version: '0.3.2',
     sync: () => syncAll(false),
     flush: () => {
       if (rafId !== null) {
