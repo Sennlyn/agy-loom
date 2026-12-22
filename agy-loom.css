@@ -245,16 +245,18 @@ html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step
 
 .agyloom-header-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px 8px;
-  min-height: 26px;
+  gap: 8px;
+  min-height: 28px;
 }
 
 .agyloom-header-trigger {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
   padding: 2px 6px 2px 0;
   margin: 0;
   border: none;
@@ -273,17 +275,19 @@ html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step
   opacity: 0.8;
 }
 
-/* Compact flat icon capsule (replaces overlapping colored avatar beads) */
+/* Elongated flat icon capsule covering the header line */
 .agyloom-icon-stack {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  height: 24px;
-  padding: 2px 6px 2px 4px;
-  border-radius: 6px;
+  gap: 3px;
+  height: 26px;
+  min-width: 0;
+  padding: 2px 10px 2px 8px;
+  border-radius: 7px;
   background: var(--agyloom-wash);
   border: 1px solid var(--agyloom-rule);
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
   box-sizing: border-box;
 }
 
@@ -293,7 +297,7 @@ html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step
   justify-content: center;
   height: auto;
   min-width: 0;
-  padding: 0 2px 0 3px;
+  padding: 0 3px 0 1px;
   border: none;
   border-radius: 0;
   background: transparent;
@@ -303,6 +307,7 @@ html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  flex-shrink: 0;
 }
 
 .agyloom-stack-chip {
@@ -356,6 +361,8 @@ html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .agyloom-header-title {
@@ -425,67 +432,6 @@ html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step
   width: 14px;
   height: 14px;
   display: block;
-}
-
-/* Borderless quiet Skill & MCP quick-locate icon cluster */
-.agyloom-special-strip {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 1px;
-  height: 24px;
-  margin-left: 2px;
-  padding: 0 0 0 7px;
-  border: none;
-  border-left: 1px solid var(--agyloom-rule);
-  background: transparent;
-  box-sizing: border-box;
-}
-
-.agyloom-special-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--agyloom-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color 0.14s var(--agyloom-ease), color 0.14s var(--agyloom-ease);
-}
-
-.agyloom-special-chip:hover {
-  background: var(--agyloom-row-hover);
-  color: var(--agyloom-ink-strong);
-}
-
-.agyloom-special-chip svg {
-  width: 13px;
-  height: 13px;
-  display: block;
-  flex-shrink: 0;
-}
-
-.agyloom-special-chip[data-kind="skill"] {
-  color: var(--agyloom-muted);
-}
-
-.agyloom-special-chip[data-kind="mcp"] {
-  color: var(--agyloom-muted);
-}
-
-.agyloom-special-chip[data-kind="skill"]:hover {
-  background: var(--agyloom-skill-bg);
-  color: var(--agyloom-skill-fg);
-}
-
-.agyloom-special-chip[data-kind="mcp"]:hover {
-  background: var(--agyloom-mcp-bg);
-  color: var(--agyloom-mcp-fg);
 }
 
 /* Task Banner (Row 2) */

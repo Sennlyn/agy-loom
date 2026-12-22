@@ -43,7 +43,7 @@ function readPluginVersion() {
       }
     }
   } catch (_) {}
-  return '0.3.9';
+  return '0.3.10';
 }
 
 function parseSemver(ver) {
@@ -74,7 +74,6 @@ const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
   defaultExpanded: true,
   collapseOnReply: true,
-  showSpecialBadges: true,
   autoUpdate: false
 });
 
@@ -85,7 +84,6 @@ function sanitizeConfig(raw = {}) {
     enabled: raw.enabled !== false,
     defaultExpanded: raw.defaultExpanded !== false,
     collapseOnReply: raw.collapseOnReply !== false,
-    showSpecialBadges: raw.showSpecialBadges !== false,
     autoUpdate: raw.autoUpdate === true
   };
 }

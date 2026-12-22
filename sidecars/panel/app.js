@@ -17,12 +17,11 @@
     tab: 'controls',
     busy: false,
     refreshing: false,
-    version: '0.3.9',
+    version: '0.3.10',
     config: {
       enabled: true,
       defaultExpanded: true,
       collapseOnReply: true,
-      showSpecialBadges: true,
       autoUpdate: false
     },
     cdpConnected: false,
@@ -30,7 +29,7 @@
     update: {
       checking: false,
       updating: false,
-      currentVersion: '0.3.9',
+      currentVersion: '0.3.10',
       latestVersion: null,
       latestTag: null,
       hasUpdate: false,
@@ -172,7 +171,7 @@
     const cfg = state.config;
     const live = state.live || {};
     const upd = state.update;
-    const curVer = upd.currentVersion || state.version || '0.3.9';
+    const curVer = upd.currentVersion || state.version || '0.3.10';
     const turns = live.chains ?? 0;
     const tools = live.totalTools ?? 0;
     const status = getUpdateStatus(upd);
@@ -228,13 +227,6 @@
             </div>
             <div class="loom-row">
               <div class="loom-row-meta">
-                <span class="loom-row-title">Skill / MCP 徽章</span>
-                <span class="loom-row-desc">顶栏快捷定位对应工具调用行</span>
-              </div>
-              <button type="button" class="loom-switch" role="switch" aria-checked="${cfg.showSpecialBadges ? 'true' : 'false'}" data-setting="showSpecialBadges" data-on="${cfg.showSpecialBadges ? '1' : '0'}" aria-label="Skill 和 MCP 徽章"></button>
-            </div>
-            <div class="loom-row">
-              <div class="loom-row-meta">
                 <span class="loom-row-title">自动检查更新</span>
                 <span class="loom-row-desc">定期检测 GitHub 新版本并热更新</span>
               </div>
@@ -285,7 +277,7 @@
     const mcps = Array.isArray(live.mcps) ? live.mcps : [];
     const turns = live.chains ?? live.responses ?? 0;
     const tools = live.totalTools ?? 0;
-    const curVer = state.update?.currentVersion || state.version || '0.3.9';
+    const curVer = state.update?.currentVersion || state.version || '0.3.10';
 
     return `
       <div class="loom-view" role="tabpanel" aria-label="洞察">
@@ -409,7 +401,7 @@
 
     const rawTitle = state.live?.title ? state.live.title.replace(/\s*-\s*Antigravity$/, '') : 'Antigravity';
     const enabled = state.config.enabled;
-    const curVer = state.update?.currentVersion || state.version || '0.3.9';
+    const curVer = state.update?.currentVersion || state.version || '0.3.10';
     const hasUpdate = Boolean(state.update?.hasUpdate);
 
     root.innerHTML = `

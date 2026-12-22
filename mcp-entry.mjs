@@ -31,7 +31,7 @@ function readPluginVersion() {
       return parsed.version.trim();
     }
   } catch (_) {}
-  return '0.3.9';
+  return '0.3.10';
 }
 
 function writeJsonRpcResponse(payload, mode = 'line') {

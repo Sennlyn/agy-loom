@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.10] - 2026-12-22
+
+### Changed
+
+- Elongated the top sticky-dock tool icon capsule (`.agyloom-icon-stack`) to span the header row cleanly on a single line: increased `MAX_VISIBLE_ICONS` from `5` to `10`, widened capsule padding/gap (`height: 26px`, `padding: 2px 10px 2px 8px`, `gap: 3px`) and locked `.agyloom-header-row` to `flex-wrap: nowrap` so the header never wraps onto a second line.
+- Completely removed the trailing Skill/MCP quick-locate badge strip (`.agyloom-special-strip` / `.agyloom-special-chip`): deleted its DOM rendering, CSS rules, `showSpecialBadges` config option, and the `Skill / MCP 徽章` toggle row in the sidebar preferences panel (Skill/MCP inventories in the Insights tab still work via `getSnapshot`).
+
 ## [0.3.9] - 2026-12-22
 
 ### Fixed

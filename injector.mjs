@@ -116,7 +116,7 @@ function readBootConfig() {
       return JSON.parse(fs.readFileSync(STATE_PATH, 'utf8'));
     }
   } catch (_) {}
-  return { enabled: true, defaultExpanded: true, collapseOnReply: true, showSpecialBadges: true };
+  return { enabled: true, defaultExpanded: true, collapseOnReply: true };
 }
 
 function buildInjectPayload() {

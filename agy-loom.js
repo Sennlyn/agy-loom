@@ -22,7 +22,7 @@
     'notify_user'
   ]);
 
-  const MAX_VISIBLE_ICONS = 5;
+  const MAX_VISIBLE_ICONS = 10;
   const MAX_GLOBAL_MAP_ENTRIES = 180;
   const turnTimingStore = window.__agyLoomTurnTimingStore || (window.__agyLoomTurnTimingStore = new Map());
   const respTimingStore = new WeakMap();
@@ -58,16 +58,14 @@
   const DEFAULT_CONFIG = {
     enabled: true,
     defaultExpanded: true,
-    collapseOnReply: true,
-    showSpecialBadges: true
+    collapseOnReply: true
   };
 
   function sanitizeConfig(raw = {}) {
     return {
       enabled: raw.enabled !== false,
       defaultExpanded: raw.defaultExpanded !== false,
-      collapseOnReply: raw.collapseOnReply !== false,
-      showSpecialBadges: raw.showSpecialBadges !== false
+      collapseOnReply: raw.collapseOnReply !== false
     };
   }
 
@@ -3494,11 +3492,8 @@
       ? model.stackItems.slice(-MAX_VISIBLE_ICONS)
       : model.stackItems;
     const overflowCount = Math.max(0, model.stackItems.length - visibleItems.length);
-    const specialsSig = loomConfig.showSpecialBadges
-      ? model.specials.map(s => `${s.key}:${s.count}`).join(',')
-      : 'hidden';
     const thinkCount = model.phases.filter(p => p.hasThinking).length;
-    const headerSig = `${isTurnRunning ? 1 : 0}|${model.toolCount}|${thinkCount}|${overflowCount}|${visibleItems.map(i => i.cat).join(',')}|${specialsSig}`;
+    const headerSig = `${isTurnRunning ? 1 : 0}|${model.toolCount}|${thinkCount}|${overflowCount}|${visibleItems.map(i => i.cat).join(',')}`;
 
     const existingFilter = headerRow.querySelector('.agyloom-filter-btn');
     if (existingFilter) {
@@ -3688,47 +3683,6 @@
           filterBtn.setAttribute('data-active', ts.toolsOnly ? '1' : '0');
         });
         headerRow.appendChild(filterBtn);
-      }
-
-      if (loomConfig.showSpecialBadges && model.specials.length > 0) {
-        const strip = document.createElement('span');
-        strip.className = 'agyloom-special-strip';
-        strip.setAttribute('data-agyloom-owned', '1');
-
-        for (const sp of model.specials) {
-          const chip = document.createElement('button');
-          chip.type = 'button';
-          chip.className = 'agyloom-special-chip';
-          chip.setAttribute('data-agyloom-owned', '1');
-          chip.setAttribute('data-kind', sp.kind);
-          const prefix = sp.kind === 'skill' ? 'Skill' : 'MCP';
-          chip.title = sp.count > 1
-            ? `${prefix}: ${sp.fullLabel} (×${sp.count}) — Click to locate`
-            : `${prefix}: ${sp.fullLabel} — Click to locate`;
-          chip.setAttribute('aria-label', chip.title);
-          chip.innerHTML = sp.kind === 'skill' ? ICONS.skill : ICONS.mcp;
-
-          chip.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (!ts.expanded) {
-              persistTurnExpanded(ts, true, { userAction: true, autoCollapse: false });
-              rerenderCurrentTurnNow();
-            }
-            const targets = respEl.querySelectorAll(`.agyloom-tool-item[data-special-key="${escapeSelectorId(sp.key)}"]`);
-            if (targets.length) {
-              targets[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
-              for (const el of targets) {
-                el.removeAttribute('data-agyloom-pulse');
-                void el.offsetWidth;
-                el.setAttribute('data-agyloom-pulse', '1');
-                setTimeout(() => el.removeAttribute('data-agyloom-pulse'), 1150);
-              }
-            }
-          });
-          strip.appendChild(chip);
-        }
-        headerRow.appendChild(strip);
       }
     } else {
       const textWrap = headerRow.querySelector('.agyloom-header-text');
@@ -4207,7 +4161,7 @@
 
     cachedSnapshot = {
       injected: true,
-      version: '0.3.9',
+      version: '0.3.10',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4649,7 +4603,7 @@
   scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.3.9',
+    version: '0.3.10',
     sync: () => syncAll(false),
     flush: () => {
       if (rafId !== null) {
