@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-22
+
+### Changed
+
+- Redesigned the entire AgyLoom visual language (`agy-loom.css`, `sidecars/panel/styles.css`, `agy-loom.js`) around an "Editorial Graphite" matte system replacing glossy gradients, rainbow accents, overlapping avatar beads, and pill clutter:
+  - **Tokens & palette**: replaced saturated Tailwind rainbow tokens with warm-neutral paper/graphite surfaces (`#ffffff` / `#f6f6f3` light, `#131416` / `#1a1c20` dark), 1px stone hairlines (`#e7e7e2`), and desaturated editorial ink category pigments audited to WCAG AA (`>= 4.6:1` light, `>= 4.7:1` dark).
+  - **Eliminated plastic effects**: removed CSS gradient-clipped `.agyloom-shimmer-text`, 5-color `.agyloom-spark-prism` rainbow mask + `hue-rotate()` filter, gradient vertical rails, lavender horizontal branch connectors, zero-offset colored `box-shadow` halos, dot-matrix rosette spinners, and beveled inset shadows.
+  - **Header & dock**: replaced overlapping pastel avatar circles with a unified flat monochrome icon capsule (`MAX_VISIBLE_ICONS = 5`, plain tabular `+N` overflow), turned Skill/MCP quick-locate chips into a borderless anchor-separated ghost cluster, flattened the sticky dock to seamless surface background + hairline rule, and redesigned `.agyloom-plan-toggle`/`.agyloom-plan-list` with authored inline SVG step markers.
+  - **Tool rows & cards**: converted latency/exit-code pills into plain quiet tabular monospace metadata, neutralized Skill/MCP badge washes, fixed duplicate latency display in file tool card meta bars, added a crisp cobalt ring spinner for running tool rows, and unified inline `code` tokens with explicit border/shadow resets (`border: 0; box-shadow: none`) so host styles cannot turn them into choppy pills.
+  - **Sidebar panel**: replaced iOS-style shadowed white tiles and bright blue switches with flat tonal surfaces, hairline borders, calmer slate-cobalt fills (`#2b5fb8` / `#2f5fb8`), distinct off-state knobs, softer disabled switch styling (`正在适配`), clearer update button hierarchy, and removed redundant version repetition in the update card (`GitHub Releases`). Fits cleanly in `340×780` (`scrollH === innerH`, zero overflow).
+  - Added `:focus-visible` rings, tokenized text selection, soft tonal pulse-flash locate highlight, and `prefers-reduced-motion` support for all new motion.
+
 ## [0.3.6] - 2026-12-22
 
 ### Changed

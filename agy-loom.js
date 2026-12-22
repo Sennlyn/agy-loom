@@ -22,7 +22,7 @@
     'notify_user'
   ]);
 
-  const MAX_VISIBLE_ICONS = 7;
+  const MAX_VISIBLE_ICONS = 5;
   const MAX_GLOBAL_MAP_ENTRIES = 180;
   const turnTimingStore = window.__agyLoomTurnTimingStore || (window.__agyLoomTurnTimingStore = new Map());
   const respTimingStore = new WeakMap();
@@ -126,7 +126,7 @@
     web: matIconSvg(MAT_PATHS.web),
     agent: matIconSvg(MAT_PATHS.agent),
     question: matIconSvg(MAT_PATHS.question),
-    thinking: `<span class="agyloom-spark-glyph" aria-hidden="true"><svg class="agyloom-spark-solid" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${THINK_SPARK_PATH}"/></svg><span class="agyloom-spark-prism"></span></span>`,
+    thinking: `<svg class="agyloom-mat-svg agyloom-spark-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${THINK_SPARK_PATH}"/></svg>`,
     other: matIconSvg(MAT_PATHS.other),
     chevron: `<svg class="agyloom-header-chevron" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="${MAT_PATHS.chevronDown}"/></svg>`,
     thinkChevron: `<svg class="agyloom-think-chevron" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="${MAT_PATHS.chevronDown}"/></svg>`,
@@ -1002,7 +1002,7 @@
     if (!cardInput && fullPath) {
       cardMetaLeft = `${rawName} · ${latency || 'done'}`;
       cardInput = fullPath + (lineRange ? ` (${lineRange})` : '');
-      if (fileMetaText) cardMetaRight = fileMetaText;
+      cardMetaRight = fileMetaText || '';
     }
 
     const pillRight = cardPill || (latency ? { text: latency } : (fileMetaText ? { text: fileMetaText } : null));
@@ -2652,110 +2652,29 @@
   }
 
   function renderStatusGlyphHtml(kind) {
-    const dot = (cx, cy, r, d, cls = 'agyloom-dot') =>
-      `<circle class="${cls}" cx="${cx}" cy="${cy}" r="${r}" style="--d:${d}ms"/>`;
-    const wrapRotor = (svgCls, inner) =>
-      `<svg class="agyloom-dot-svg ${svgCls}" viewBox="0 0 24 24" aria-hidden="true"><g class="agyloom-dot-rotor">${inner}</g></svg>`;
     switch (kind) {
       case 'done':
-        return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.6"/><circle cx="12" cy="12" r="5.5" fill="currentColor" fill-opacity="0.12"/><path d="M8.8 12.3l2.2 2.2 4.3-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        return '<svg class="agyloom-mat-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke-opacity="0.28"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></svg>';
       case 'thinking':
-        // 9-dot symmetrical rosette (center hub + 8 equal circle dots, clean & orderly at rest)
-        return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 12, 2.0, 0),
-          dot(12, 4.4, 1.65, 100),
-          dot(17.37, 6.63, 1.65, 200),
-          dot(19.6, 12, 1.65, 300),
-          dot(17.37, 17.37, 1.65, 400),
-          dot(12, 19.6, 1.65, 500),
-          dot(6.63, 17.37, 1.65, 600),
-          dot(4.4, 12, 1.65, 700),
-          dot(6.63, 6.63, 1.65, 800)
-        ].join(''));
-      case 'terminal':
-        // 6-dot regular hexagon ring (equal dot radii)
-        return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.8, 2.0, 0),
-          dot(18.24, 8.4, 2.0, 130),
-          dot(18.24, 15.6, 2.0, 260),
-          dot(12, 19.2, 2.0, 390),
-          dot(5.76, 15.6, 2.0, 520),
-          dot(5.76, 8.4, 2.0, 650)
-        ].join(''));
-      case 'read':
-        // 8-dot regular circle ring (equal dot radii)
-        return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.2, 1.85, 0),
-          dot(17.52, 6.48, 1.85, 100),
-          dot(19.8, 12, 1.85, 200),
-          dot(17.52, 17.52, 1.85, 300),
-          dot(12, 19.8, 1.85, 400),
-          dot(6.48, 17.52, 1.85, 500),
-          dot(4.2, 12, 1.85, 600),
-          dot(6.48, 6.48, 1.85, 700)
-        ].join(''));
-      case 'write':
-        // 3-dot symmetrical horizontal trio (equal dot radii)
-        return wrapRotor('agyloom-dots-bounce', [
-          dot(5.4, 12, 2.2, 0),
-          dot(12, 12, 2.2, 150),
-          dot(18.6, 12, 2.2, 300)
-        ].join(''));
-      case 'mcp':
-        // 7-dot regular hexagonal honeycomb (hub + 6 equal outer dots)
-        return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 12, 1.95, 0),
-          dot(12, 4.6, 1.85, 110),
-          dot(18.41, 8.3, 1.85, 220),
-          dot(18.41, 15.7, 1.85, 330),
-          dot(12, 19.4, 1.85, 440),
-          dot(5.59, 15.7, 1.85, 550),
-          dot(5.59, 8.3, 1.85, 660)
-        ].join(''));
-      case 'skill':
-        // 5-dot symmetrical diamond star (center + 4 equal cardinal dots)
-        return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 12, 2.1, 0),
-          dot(12, 4.8, 2.0, 140),
-          dot(19.2, 12, 2.0, 280),
-          dot(12, 19.2, 2.0, 420),
-          dot(4.8, 12, 2.0, 560)
-        ].join(''));
-      case 'web':
-        // 6-dot symmetrical concentric triangles (equal outer trio + equal inner trio)
-        return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.5, 1.85, 0),
-          dot(18.5, 15.75, 1.85, 260),
-          dot(5.5, 15.75, 1.85, 520),
-          dot(12, 9.0, 1.6, 130),
-          dot(14.6, 13.5, 1.6, 390),
-          dot(9.4, 13.5, 1.6, 650)
-        ].join(''));
-      case 'agent':
-        // 3-dot equilateral triangle (equal dot radii)
-        return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 5.2, 2.25, 0),
-          dot(6.11, 15.4, 2.25, 220),
-          dot(17.89, 15.4, 2.25, 440)
-        ].join(''));
-      case 'question':
-        // 5-dot regular pentagon (equal dot radii)
-        return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 4.6, 2.0, 0),
-          dot(19.04, 9.71, 2.0, 150),
-          dot(16.35, 17.99, 2.0, 300),
-          dot(7.65, 17.99, 2.0, 450),
-          dot(4.96, 9.71, 2.0, 600)
-        ].join(''));
-      default:
-        // 4-dot symmetrical diamond ring (equal dot radii)
-        return wrapRotor('agyloom-dots-orbit', [
-          dot(12, 5.0, 2.1, 0),
-          dot(19.0, 12, 2.1, 180),
-          dot(12, 19.0, 2.1, 360),
-          dot(5.0, 12, 2.1, 540)
-        ].join(''));
+        return `<svg class="agyloom-mat-svg agyloom-spark-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${THINK_SPARK_PATH}"/></svg>`;
+      default: {
+        const pathD = MAT_PATHS[kind] || MAT_PATHS.other;
+        return `<svg class="agyloom-mat-svg" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="${pathD}"/></svg>`;
+      }
     }
+  }
+
+  function renderPlanMarkerHtml(status) {
+    if (status === 'done') {
+      return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 8.3l2.9 2.9 5.9-6.2"/></svg>';
+    }
+    if (status === 'in_progress') {
+      return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.2"/><circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/></svg>';
+    }
+    if (status === 'skipped' || status === 'failed') {
+      return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4.8 8h6.4"/></svg>';
+    }
+    return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="4.5" stroke-opacity="0.55"/></svg>';
   }
 
   const KIND_DISPLAY_NAMES = {
@@ -3522,7 +3441,7 @@
               const marker = document.createElement('span');
               marker.className = 'agyloom-plan-marker';
               marker.setAttribute('aria-hidden', 'true');
-              marker.textContent = it.status === 'done' ? '✓' : (it.status === 'skipped' || it.status === 'failed' ? '–' : '');
+              marker.innerHTML = renderPlanMarkerHtml(it.status);
               const txt = document.createElement('span');
               txt.className = 'agyloom-plan-item-title';
               txt.textContent = it.title;
@@ -4288,7 +4207,7 @@
 
     cachedSnapshot = {
       injected: true,
-      version: '0.3.6',
+      version: '0.3.7',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4730,7 +4649,7 @@
   scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.3.6',
+    version: '0.3.7',
     sync: () => syncAll(false),
     flush: () => {
       if (rafId !== null) {

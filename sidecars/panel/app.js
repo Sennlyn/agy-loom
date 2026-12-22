@@ -17,7 +17,7 @@
     tab: 'controls',
     busy: false,
     refreshing: false,
-    version: '0.3.6',
+    version: '0.3.7',
     config: {
       enabled: true,
       defaultExpanded: true,
@@ -30,7 +30,7 @@
     update: {
       checking: false,
       updating: false,
-      currentVersion: '0.3.6',
+      currentVersion: '0.3.7',
       latestVersion: null,
       latestTag: null,
       hasUpdate: false,
@@ -172,7 +172,7 @@
     const cfg = state.config;
     const live = state.live || {};
     const upd = state.update;
-    const curVer = upd.currentVersion || state.version || '0.3.6';
+    const curVer = upd.currentVersion || state.version || '0.3.7';
     const turns = live.chains ?? 0;
     const tools = live.totalTools ?? 0;
     const status = getUpdateStatus(upd);
@@ -258,7 +258,7 @@
           <div class="loom-group">
             <div class="loom-row">
               <div class="loom-row-meta">
-                <span class="loom-row-title">AgyLoom v${esc(curVer)}</span>
+                <span class="loom-row-title">GitHub Releases</span>
                 <span class="loom-row-desc">${esc(statusDesc)}${checkedTime && upd.message ? ` · ${checkedTime}` : ''}</span>
               </div>
               ${status.text && !(applyDisabled && status.text === applyLabel) ? `<span class="loom-state-note" data-tone="${status.tone}">${esc(status.text)}</span>` : ''}
@@ -285,7 +285,7 @@
     const mcps = Array.isArray(live.mcps) ? live.mcps : [];
     const turns = live.chains ?? live.responses ?? 0;
     const tools = live.totalTools ?? 0;
-    const curVer = state.update?.currentVersion || state.version || '0.3.6';
+    const curVer = state.update?.currentVersion || state.version || '0.3.7';
 
     return `
       <div class="loom-view" role="tabpanel" aria-label="洞察">
@@ -409,7 +409,7 @@
 
     const rawTitle = state.live?.title ? state.live.title.replace(/\s*-\s*Antigravity$/, '') : 'Antigravity';
     const enabled = state.config.enabled;
-    const curVer = state.update?.currentVersion || state.version || '0.3.6';
+    const curVer = state.update?.currentVersion || state.version || '0.3.7';
     const hasUpdate = Boolean(state.update?.hasUpdate);
 
     root.innerHTML = `

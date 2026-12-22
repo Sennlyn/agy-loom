@@ -1,57 +1,55 @@
 :root {
   color-scheme: light dark;
 
-  /* Apple Pro / macOS Dark Mode defaults */
-  --agyloom-bg: var(--background, #0d0d0f);
-  --agyloom-surface: var(--card, #1c1c1e);
-  --agyloom-surface-hover: #252528;
-  --agyloom-fill: rgba(118, 118, 128, 0.24);
-  --agyloom-fill-hover: rgba(118, 118, 128, 0.32);
-  --agyloom-thumb: #3a3a3c;
-  --agyloom-thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
-  --agyloom-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --agyloom-border: var(--border, rgba(255, 255, 255, 0.08));
-  --agyloom-divider: rgba(255, 255, 255, 0.09);
-  --agyloom-fg: var(--foreground, #f5f5f7);
-  --agyloom-muted: var(--muted-foreground, #a1a1a6);
-  --agyloom-accent: #0a84ff;
-  --agyloom-accent-hover: #409cff;
-  --agyloom-accent-bg: rgba(10, 132, 255, 0.16);
-  --agyloom-indigo: #7d7aff;
-  --agyloom-indigo-bg: rgba(94, 92, 230, 0.18);
-  --agyloom-green: #30d158;
-  --agyloom-red: #ff453a;
+  /* Editorial Graphite — Dark defaults */
+  --agyloom-bg: #101113;
+  --agyloom-surface: #181a1e;
+  --agyloom-surface-hover: #1e2127;
+  --agyloom-fill: #22252b;
+  --agyloom-fill-hover: #2c3038;
+  --agyloom-thumb: #2a2f38;
+  --agyloom-border: rgba(255, 255, 255, 0.085);
+  --agyloom-divider: rgba(255, 255, 255, 0.07);
+  --agyloom-fg: #eceef2;
+  --agyloom-muted: #969ba5;
+  --agyloom-accent: #7ba6f8;
+  --agyloom-accent-fill: #2f5fb8;
+  --agyloom-accent-fill-hover: #386bc7;
+  --agyloom-accent-bg: rgba(123, 166, 248, 0.14);
+  --agyloom-indigo: #b4a5ea;
+  --agyloom-indigo-bg: rgba(180, 165, 234, 0.14);
+  --agyloom-green: #58b98a;
+  --agyloom-red: #e27882;
   --agyloom-switch-knob: #ffffff;
-  --agyloom-switch-knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.38);
+  --agyloom-switch-knob-off: #bfc4ce;
   --agyloom-scroll-thumb: rgba(255, 255, 255, 0.18);
-  --agyloom-ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --agyloom-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    /* Apple.com / macOS Light Mode alabaster */
-    --agyloom-bg: var(--background, #f5f5f7);
-    --agyloom-surface: var(--card, #ffffff);
-    --agyloom-surface-hover: #f9f9fb;
-    --agyloom-fill: rgba(120, 120, 128, 0.16);
-    --agyloom-fill-hover: rgba(120, 120, 128, 0.22);
+    /* Editorial Graphite — Light */
+    --agyloom-bg: #f5f5f2;
+    --agyloom-surface: #ffffff;
+    --agyloom-surface-hover: #fafaf7;
+    --agyloom-fill: #e9e9e4;
+    --agyloom-fill-hover: #dfdfd9;
     --agyloom-thumb: #ffffff;
-    --agyloom-thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.09), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
-    --agyloom-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
-    --agyloom-border: var(--border, rgba(0, 0, 0, 0.06));
-    --agyloom-divider: rgba(0, 0, 0, 0.07);
-    --agyloom-fg: var(--foreground, #1d1d1f);
-    --agyloom-muted: var(--muted-foreground, #6e6e73);
-    --agyloom-accent: #0071e3;
-    --agyloom-accent-hover: #0077ed;
-    --agyloom-accent-bg: rgba(0, 113, 227, 0.09);
-    --agyloom-indigo: #5250c4;
-    --agyloom-indigo-bg: rgba(88, 86, 214, 0.09);
-    --agyloom-green: #1f8a3c;
-    --agyloom-red: #c9342b;
+    --agyloom-border: #e4e4de;
+    --agyloom-divider: #ecece7;
+    --agyloom-fg: #141416;
+    --agyloom-muted: #62666e;
+    --agyloom-accent: #1f5fd1;
+    --agyloom-accent-fill: #2b5fb8;
+    --agyloom-accent-fill-hover: #2352a3;
+    --agyloom-accent-bg: rgba(31, 95, 209, 0.09);
+    --agyloom-indigo: #59489e;
+    --agyloom-indigo-bg: rgba(89, 72, 158, 0.09);
+    --agyloom-green: #1b7449;
+    --agyloom-red: #b6353e;
     --agyloom-switch-knob: #ffffff;
-    --agyloom-switch-knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
-    --agyloom-scroll-thumb: rgba(0, 0, 0, 0.16);
+    --agyloom-switch-knob-off: #ffffff;
+    --agyloom-scroll-thumb: rgba(20, 20, 22, 0.16);
   }
 }
 
@@ -67,7 +65,7 @@ body {
   padding: 0;
   background: var(--agyloom-bg);
   color: var(--agyloom-fg);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -81,7 +79,7 @@ body {
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -100,10 +98,10 @@ a:focus-visible {
 }
 
 .loom-shell {
-  padding: 15px 15px 18px;
+  padding: 14px 14px 18px;
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 14px;
 }
 
 /* Header */
@@ -117,16 +115,15 @@ a:focus-visible {
 .loom-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
 }
 
 .loom-logo {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--agyloom-surface);
-  box-shadow: var(--agyloom-card-shadow);
   border: 1px solid var(--agyloom-border);
   color: var(--agyloom-fg);
   display: inline-flex;
@@ -157,7 +154,7 @@ a:focus-visible {
 .loom-title {
   font-size: 15px;
   font-weight: 600;
-  letter-spacing: -0.022em;
+  letter-spacing: -0.02em;
   line-height: 1.2;
 }
 
@@ -186,7 +183,7 @@ a:focus-visible {
 .loom-header-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -205,8 +202,8 @@ a:focus-visible {
   height: 6px;
   border-radius: 50%;
   background: var(--agyloom-muted);
-  opacity: 0.55;
-  transition: background-color 0.2s var(--agyloom-ease), opacity 0.2s var(--agyloom-ease);
+  opacity: 0.5;
+  transition: background-color 0.18s var(--agyloom-ease), opacity 0.18s var(--agyloom-ease);
 }
 
 .loom-status[data-on="1"] .loom-status-dot {
@@ -217,7 +214,7 @@ a:focus-visible {
 .loom-icon-btn {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--agyloom-muted);
@@ -225,7 +222,7 @@ a:focus-visible {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 0.15s var(--agyloom-ease), color 0.15s var(--agyloom-ease), transform 0.12s var(--agyloom-ease);
+  transition: background-color 0.15s var(--agyloom-ease), color 0.15s var(--agyloom-ease), border-color 0.15s var(--agyloom-ease);
 }
 
 .loom-icon-btn svg {
@@ -239,7 +236,7 @@ a:focus-visible {
 }
 
 .loom-icon-btn:active {
-  transform: scale(0.94);
+  background: var(--agyloom-fill-hover);
 }
 
 @keyframes loom-spin {
@@ -247,7 +244,7 @@ a:focus-visible {
 }
 
 .loom-icon-btn[data-spinning="1"] svg {
-  animation: loom-spin 0.65s linear infinite;
+  animation: loom-spin 0.7s linear infinite;
 }
 
 /* Hairline Top Navigation */
@@ -298,7 +295,7 @@ a:focus-visible {
 .loom-view {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 15px;
 }
 
 /* Sections */
@@ -313,15 +310,15 @@ a:focus-visible {
   font-weight: 500;
   color: var(--agyloom-muted);
   letter-spacing: 0.005em;
-  padding: 0 4px;
+  padding: 0 3px;
 }
 
-/* Segmented Control (macOS / Apple.com style) */
+/* Segmented Control (flat tonal track, crisp active pill) */
 .loom-segmented {
   display: grid;
   grid-template-columns: 1fr 1fr;
   padding: 2.5px;
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--agyloom-fill);
 }
 
@@ -334,26 +331,23 @@ a:focus-visible {
   font-size: 12.5px;
   font-weight: 500;
   letter-spacing: -0.01em;
-  height: 30px;
+  height: 29px;
   padding: 0 10px;
-  border-radius: 7.5px;
+  border-radius: 6.5px;
   cursor: pointer;
-  transition: background-color 0.18s var(--agyloom-ease), color 0.18s var(--agyloom-ease), box-shadow 0.18s var(--agyloom-ease), transform 0.12s var(--agyloom-ease);
+  transition: background-color 0.18s var(--agyloom-ease), color 0.18s var(--agyloom-ease), border-color 0.18s var(--agyloom-ease);
 }
 
 .loom-seg-btn:hover:not([data-selected="1"]) {
   color: var(--agyloom-fg);
 }
 
-.loom-seg-btn:active {
-  transform: scale(0.985);
-}
-
 .loom-seg-btn[data-selected="1"] {
   background: var(--agyloom-thumb);
   color: var(--agyloom-fg);
   font-weight: 600;
-  box-shadow: var(--agyloom-thumb-shadow);
+  border: 1px solid var(--agyloom-border);
+  padding: 0 9px;
 }
 
 .loom-summary-line {
@@ -363,7 +357,7 @@ a:focus-visible {
   gap: 8px;
   font-size: 11.5px;
   color: var(--agyloom-muted);
-  padding: 0 4px;
+  padding: 0 3px;
 }
 
 .loom-summary-nums {
@@ -371,12 +365,11 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
-/* Inset Grouped List (macOS System Settings) */
+/* Flat Tonal Inset Group */
 .loom-group {
   background: var(--agyloom-surface);
   border: 1px solid var(--agyloom-border);
-  border-radius: 12px;
-  box-shadow: var(--agyloom-card-shadow);
+  border-radius: 10px;
   overflow: hidden;
 }
 
@@ -386,7 +379,7 @@ a:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 9px 13px;
   min-height: 40px;
 }
 
@@ -394,7 +387,7 @@ a:focus-visible {
   content: '';
   position: absolute;
   top: 0;
-  left: 14px;
+  left: 13px;
   right: 0;
   height: 1px;
   background: var(--agyloom-divider);
@@ -434,6 +427,10 @@ a:focus-visible {
   color: var(--agyloom-muted);
 }
 
+.loom-row[data-disabled="1"] .loom-row-desc {
+  opacity: 0.82;
+}
+
 .loom-row-right {
   display: inline-flex;
   align-items: center;
@@ -471,12 +468,12 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
-/* Apple-style Pill Switch */
+/* Matte Pill Switch (no glossy highlights) */
 .loom-switch {
   position: relative;
   appearance: none;
-  width: 36px;
-  height: 22px;
+  width: 34px;
+  height: 20px;
   border-radius: 999px;
   border: none;
   background: var(--agyloom-fill);
@@ -493,48 +490,40 @@ a:focus-visible {
 .loom-switch::after {
   content: '';
   display: block;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: var(--agyloom-switch-knob);
-  box-shadow: var(--agyloom-switch-knob-shadow);
-  transition: transform 0.2s var(--agyloom-ease);
+  background: var(--agyloom-switch-knob-off);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  transition: transform 0.2s var(--agyloom-ease), background-color 0.2s var(--agyloom-ease), opacity 0.2s var(--agyloom-ease);
 }
 
 .loom-switch[data-on="1"] {
-  background: var(--agyloom-accent);
+  background: var(--agyloom-accent-fill);
 }
 
 .loom-switch[data-on="1"]:hover:not(:disabled) {
-  background: var(--agyloom-accent-hover);
+  background: var(--agyloom-accent-fill-hover);
 }
 
 .loom-switch[data-on="1"]::after {
+  background: var(--agyloom-switch-knob);
   transform: translateX(14px);
-}
-
-.loom-switch:active:not(:disabled)::after {
-  transform: scale(0.95);
-}
-
-.loom-switch[data-on="1"]:active:not(:disabled)::after {
-  transform: translateX(14px) scale(0.95);
 }
 
 .loom-switch:disabled {
   background: var(--agyloom-fill);
-  box-shadow: inset 0 0 0 0.75px var(--agyloom-divider);
+  box-shadow: inset 0 0 0 1px var(--agyloom-border);
   opacity: 0.62;
   cursor: not-allowed;
   pointer-events: none;
 }
 
 .loom-switch:disabled::after {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.10);
-  opacity: 0.88;
+  box-shadow: none;
 }
 
-/* Quick Actions Grid */
+/* Quick Actions & Update Grid */
 .loom-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -547,24 +536,23 @@ a:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid var(--agyloom-border);
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--agyloom-border) 72%, transparent);
   background: var(--agyloom-surface);
-  box-shadow: var(--agyloom-card-shadow);
   color: var(--agyloom-fg);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
   letter-spacing: -0.01em;
   cursor: pointer;
-  transition: background-color 0.14s var(--agyloom-ease), border-color 0.14s var(--agyloom-ease), transform 0.12s var(--agyloom-ease), opacity 0.14s var(--agyloom-ease);
+  transition: background-color 0.14s var(--agyloom-ease), border-color 0.14s var(--agyloom-ease), color 0.14s var(--agyloom-ease);
 }
 
 .loom-action-btn svg {
-  width: 13.5px;
-  height: 13.5px;
+  width: 14px;
+  height: 14px;
   color: var(--agyloom-muted);
   flex-shrink: 0;
   transition: color 0.14s var(--agyloom-ease);
@@ -572,33 +560,34 @@ a:focus-visible {
 
 .loom-action-btn:hover:not(:disabled) {
   background: var(--agyloom-surface-hover);
+  border-color: var(--agyloom-fill-hover);
 }
 
 .loom-action-btn:hover:not(:disabled) svg {
   color: var(--agyloom-fg);
 }
 
-.loom-action-btn:active:not(:disabled) {
-  transform: scale(0.98);
+.loom-action-btn[data-update-cmd] {
+  border-color: var(--agyloom-border);
 }
 
 .loom-action-btn[data-primary="1"] {
-  background: var(--agyloom-accent);
+  background: var(--agyloom-accent-fill);
   border-color: transparent;
   color: #ffffff;
-  box-shadow: none;
 }
 
 .loom-action-btn[data-primary="1"]:hover:not(:disabled) {
-  background: var(--agyloom-accent-hover);
+  background: var(--agyloom-accent-fill-hover);
+  border-color: transparent;
 }
 
 .loom-action-btn:disabled {
   color: var(--agyloom-muted);
   background: var(--agyloom-fill);
   border-color: transparent;
-  box-shadow: none;
   cursor: not-allowed;
+  opacity: 0.85;
 }
 
 /* Insights KPI Strip */
@@ -607,14 +596,13 @@ a:focus-visible {
   grid-template-columns: repeat(4, 1fr);
   background: var(--agyloom-surface);
   border: 1px solid var(--agyloom-border);
-  border-radius: 12px;
-  box-shadow: var(--agyloom-card-shadow);
+  border-radius: 10px;
   overflow: hidden;
 }
 
 .loom-stat-cell {
   position: relative;
-  padding: 14px 6px 12px;
+  padding: 13px 6px 11px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -625,17 +613,17 @@ a:focus-visible {
   content: '';
   position: absolute;
   left: 0;
-  top: 12px;
-  bottom: 12px;
+  top: 11px;
+  bottom: 11px;
   width: 1px;
   background: var(--agyloom-divider);
 }
 
 .loom-stat-num {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 600;
   line-height: 1.15;
-  letter-spacing: -0.028em;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
   color: var(--agyloom-fg);
 }
@@ -651,7 +639,7 @@ a:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 12px 14px;
+  padding: 11px 13px;
 }
 
 .loom-chip {
@@ -659,8 +647,8 @@ a:focus-visible {
   align-items: center;
   gap: 5px;
   max-width: 100%;
-  padding: 4px 9px;
-  border-radius: 7px;
+  padding: 3px 8px;
+  border-radius: 6px;
   font-size: 11.5px;
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -691,7 +679,7 @@ a:focus-visible {
 }
 
 .loom-empty {
-  padding: 14px 15px;
+  padding: 13px 14px;
   font-size: 12px;
   color: var(--agyloom-muted);
 }
