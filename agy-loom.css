@@ -702,6 +702,20 @@ html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step
 
 .agyloom-pinned-plan-slot [data-testid="step-plan"] {
   margin: 0 !important;
+  background-image: none !important;
+  background-color: var(--agyloom-wash) !important;
+  border: 1px solid var(--agyloom-rule) !important;
+  box-shadow: none !important;
+  border-radius: 8px !important;
+}
+
+.agyloom-pinned-plan-slot [data-testid="step-plan"] [data-testid="status-loading-spinner"] {
+  background: transparent !important;
+}
+
+.agyloom-pinned-plan-slot [data-testid="step-plan"] [data-testid="status-loading-spinner"],
+.agyloom-pinned-plan-slot [data-testid="step-plan"] [data-testid="status-loading-spinner"] * {
+  box-shadow: none !important;
 }
 
 .agyloom-plan-list {

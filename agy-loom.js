@@ -4207,7 +4207,7 @@
 
     cachedSnapshot = {
       injected: true,
-      version: '0.3.7',
+      version: '0.3.8',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4649,7 +4649,7 @@
   scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.3.7',
+    version: '0.3.8',
     sync: () => syncAll(false),
     flush: () => {
       if (rafId !== null) {

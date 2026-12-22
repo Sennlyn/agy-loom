@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.8] - 2026-12-22
+
+### Fixed
+
+- Scoped matte neutral surface overrides to cloned native `[data-testid="step-plan"]` cards inside `.agyloom-pinned-plan-slot` (`agy-loom.css`), stripping host/theme blue radial-gradient fills, inset borders, and spinner halo glow so the expanded pinned plan blends seamlessly with the matte Editorial Graphite dock while preserving all native step content and status dots.
+
 ## [0.3.7] - 2026-12-22
 
 ### Changed
