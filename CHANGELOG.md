@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-22
+
+### Changed
+
+- Redesigned the Right Sidebar Control Panel (`sidecars/panel/styles.css`, `sidecars/panel/app.js`) with an Apple-inspired minimalist aesthetic (macOS System Settings / apple.com visual language):
+  - Refined light (`#f5f5f7` alabaster / `#ffffff` inset groups) and dark (`#0d0d0f` / `#1c1c1e`) palettes with single Apple Blue (`#0071e3` / `#0a84ff`) reserved for active switches and primary actions, WCAG AA contrast (`>= 4.66:1` light, `>= 6.61:1` dark), inset `14px` hairline dividers, and tightened vertical rhythm so the Controls tab fits cleanly in a `340×780` pane with zero scrollbars or overflow.
+  - Replaced all Unicode/emoji glyphs (`↻`, `✦`, `⚡`, `↗`) with crisp stroke SVGs, tightened the header and update card (removing duplicate `正在适配` / `已是最新` tags), shortened Skill chip labels to folder names with full-path tooltips, and fixed `.loom-state-note` inline-flex dot alignment.
+  - Added Apple-style pill switches (`36×22px`), segmented mode control, full ARIA semantics (`tablist`/`tab`/`switch`/`aria-pressed`), keyboard `:focus-visible` rings, focus preservation across re-renders, refresh spin feedback, and `prefers-reduced-motion` support.
+
 ## [0.3.2] - 2026-12-21
 
 ### Fixed
