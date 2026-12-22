@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-12-22
+
+### Fixed
+
+- Increased selector specificity on the matte pinned `step-plan` surface override (`html[data-agyloom-mode="enhanced"] .agyloom-sticky-dock .agyloom-pinned-plan-slot .agyloom-pinned-plan-body [data-testid="step-plan"][data-agyloom-pinned-plan="1"]`, plus `::before`/`::after` glow suppression) so it reliably beats high-specificity `!important` rules in host `adoptedStyleSheets` (e.g. `ag-prism` visual accents) in both Light and Dark themes.
+
 ## [0.3.8] - 2026-12-22
 
 ### Fixed
