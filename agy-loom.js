@@ -1614,7 +1614,6 @@
   function flushProseScrollChecks() {
     proseScrollRafId = null;
     if (pendingProseScrollChecks.size === 0) return;
-    const streamingNow = isActivelyStreaming();
     const list = Array.from(pendingProseScrollChecks);
     pendingProseScrollChecks.clear();
 
@@ -1625,22 +1624,29 @@
       if (proseEl.getAttribute('data-scrollable') !== '1') continue;
       const sh = proseEl.scrollHeight;
       const ch = proseEl.clientHeight;
+      if (sh === 0 && ch === 0) continue;
       const st = proseEl.scrollTop;
       measurements.push({ proseEl, sh, ch, st });
     }
 
     // Pass 2: WRITE ONLY
+    const nowTs = performance.now();
     for (const { proseEl, sh, ch, st } of measurements) {
       const wrap = proseEl.parentElement?.classList?.contains('agyloom-think-prose-wrap')
         ? proseEl.parentElement
         : null;
+      const shouldFollow = Boolean(
+        proseEl.__agyloomFollowBottom ||
+        proseEl.closest('.agyloom-phase-node[data-streaming="1"]')
+      );
       let nextScrollTop = st;
-      if (proseEl.dataset.userScrolled !== '1' && streamingNow) {
+      if (proseEl.dataset.userScrolled !== '1' && shouldFollow) {
         const targetTop = Math.max(0, sh - ch);
         if (Math.abs(targetTop - st) > 1) {
-          proseEl.dataset.programmaticScroll = '1';
+          proseEl.__agyloomLastProgTop = targetTop;
+          proseEl.__agyloomLastProgTs = nowTs;
+          proseEl.__agyloomPrevTop = targetTop;
           proseEl.scrollTop = targetTop;
-          proseEl.dataset.programmaticScroll = '0';
           nextScrollTop = targetTop;
         }
       }
@@ -1741,11 +1747,19 @@
   }
 
   // Incremental O(1) markdown renderer for thinking prose (commits completed blocks, only re-parses active tail)
-  function renderThinkingProse(proseEl, text) {
+  function renderThinkingProse(proseEl, text, opts = {}) {
     const raw = String(text || '');
     const nextText = raw.includes('\r') ? raw.replace(/\r\n/g, '\n') : raw;
+    if (typeof opts.followBottom === 'boolean') {
+      proseEl.__agyloomFollowBottom = opts.followBottom;
+    }
     let st = proseRenderStates.get(proseEl);
     if (st && st.fullText === nextText) return;
+    if (nextText.length === 0 || (st && nextText.length < st.fullText.length)) {
+      proseEl.dataset.userScrolled = '0';
+      proseEl.__agyloomPrevTop = 0;
+      proseEl.__agyloomLastProgTop = undefined;
+    }
 
     const canIncrement = Boolean(
       st &&
@@ -1798,14 +1812,17 @@
       const wasScrollable = proseEl.getAttribute('data-scrollable') === '1';
       setAttrIfChanged(proseEl, 'data-scrollable', '1');
       if (wrap) setAttrIfChanged(wrap, 'data-scrollable', '1');
-      const streamingNow = isActivelyStreaming();
-      if (!wasScrollable || (proseEl.dataset.userScrolled !== '1' && streamingNow)) {
+      const shouldFollow = Boolean(proseEl.__agyloomFollowBottom);
+      if (!wasScrollable || (proseEl.dataset.userScrolled !== '1' && shouldFollow)) {
         scheduleProseScrollCheck(proseEl);
-      } else if (!streamingNow && proseEl.dataset.userScrolled !== '1' && wrap?.getAttribute('data-at-bottom') === '1') {
-        wrap.removeAttribute('data-at-bottom');
+      } else if (!shouldFollow && proseEl.dataset.userScrolled !== '1' && wrap?.getAttribute('data-at-bottom') === '1') {
+        scheduleProseScrollCheck(proseEl);
       }
     } else {
       removeAttrIfPresent(proseEl, 'data-scrollable');
+      proseEl.dataset.userScrolled = '0';
+      proseEl.__agyloomPrevTop = 0;
+      proseEl.__agyloomLastProgTop = undefined;
       if (wrap) {
         removeAttrIfPresent(wrap, 'data-scrollable');
         removeAttrIfPresent(wrap, 'data-at-bottom');
@@ -1885,17 +1902,19 @@
     }
 
     // Pass 2: WRITE ONLY (--agyloom-think-max-h)
-    let anyMaxHChanged = false;
     for (let i = 0; i < plans.length; i++) {
       const p = plans[i];
       const prevMaxH = p.proseEl.style.getPropertyValue('--agyloom-think-max-h');
       if (prevMaxH !== p.nextMaxH) {
-        anyMaxHChanged = true;
         p.maxHChanged = true;
         if (p.nextMaxH) {
           p.proseEl.style.setProperty('--agyloom-think-max-h', p.nextMaxH);
         } else {
           p.proseEl.style.removeProperty('--agyloom-think-max-h');
+        }
+        if (p.isScrollable && p.proseEl.__agyloomFollowBottom && p.proseEl.dataset.userScrolled !== '1') {
+          p.scheduledFollow = true;
+          scheduleProseScrollCheck(p.proseEl);
         }
       }
     }
@@ -1904,7 +1923,7 @@
     const bottomWrites = [];
     for (let i = 0; i < plans.length; i++) {
       const p = plans[i];
-      if (!p.proseWrap || !p.isScrollable) continue;
+      if (!p.proseWrap || !p.isScrollable || p.scheduledFollow) continue;
       if (!p.maxHChanged && p.proseWrap.hasAttribute('data-at-bottom')) continue;
       const sh = p.proseEl.scrollHeight;
       const ch = p.proseEl.clientHeight;
@@ -2846,10 +2865,34 @@
 
           const proseEl = document.createElement('div');
           proseEl.className = 'agyloom-think-prose';
+          proseEl.addEventListener('wheel', (e) => {
+            if (e.deltaY < -2 && proseEl.scrollTop > 0) {
+              proseEl.dataset.userScrolled = '1';
+            } else if (e.deltaY > 0) {
+              const dist = proseEl.scrollHeight - proseEl.clientHeight - proseEl.scrollTop;
+              if (dist < 18) proseEl.dataset.userScrolled = '0';
+            }
+          }, { passive: true });
           proseEl.addEventListener('scroll', () => {
-            if (proseEl.dataset.programmaticScroll === '1') return;
-            const distFromBottom = proseEl.scrollHeight - proseEl.clientHeight - proseEl.scrollTop;
-            proseEl.dataset.userScrolled = distFromBottom > 22 ? '1' : '0';
+            const st = proseEl.scrollTop;
+            const distFromBottom = proseEl.scrollHeight - proseEl.clientHeight - st;
+            const prevTop = proseEl.__agyloomPrevTop ?? st;
+            const isProgEcho = (
+              proseEl.__agyloomLastProgTop !== undefined &&
+              Math.abs(st - proseEl.__agyloomLastProgTop) <= 2 &&
+              (performance.now() - (proseEl.__agyloomLastProgTs || 0)) < 250
+            );
+            if (isProgEcho) {
+              proseEl.__agyloomPrevTop = st;
+              setAttrIfChanged(proseWrap, 'data-at-bottom', distFromBottom < 12 ? '1' : '0');
+              return;
+            }
+            if (distFromBottom < 18) {
+              proseEl.dataset.userScrolled = '0';
+            } else if (st < prevTop - 2) {
+              proseEl.dataset.userScrolled = '1';
+            }
+            proseEl.__agyloomPrevTop = st;
             setAttrIfChanged(proseWrap, 'data-at-bottom', distFromBottom < 12 ? '1' : '0');
           }, { passive: true });
 
@@ -2861,7 +2904,7 @@
               phaseEl.setAttribute('data-think-open', '1');
               const tObj = ts.thinkStreams.get(phase.id);
               if (tObj && tObj.targetText) {
-                renderThinkingProse(proseEl, tObj.targetText);
+                renderThinkingProse(proseEl, tObj.targetText, { followBottom: false });
               }
               scheduleTreeBalance(bodyEl);
             } else {
@@ -2883,8 +2926,10 @@
           phaseEl.appendChild(thinkBar);
           phaseEl.appendChild(proseWrap);
 
+          const mountFollow = Boolean(phase.isStreaming || (isLatestTurn && isStreamingNow));
+          proseEl.__agyloomFollowBottom = mountFollow;
           if (isOpen) {
-            renderThinkingProse(proseEl, phase.thinkingText);
+            renderThinkingProse(proseEl, phase.thinkingText, { followBottom: mountFollow });
           }
           ts.thinkStreams.set(phase.id, { containerEl: proseEl, targetText: phase.thinkingText });
         } else {
@@ -2957,12 +3002,30 @@
         if (subSpan && subSpan.textContent !== subText) subSpan.textContent = subText;
 
         const tObj = tObjStream;
+        const baseFollow = Boolean(phase.isStreaming || (isLatestTurn && isStreamingNow));
+        if (tObj?.containerEl) {
+          tObj.containerEl.__agyloomFollowBottom = baseFollow;
+        }
         if (tObj && tObj.targetText !== phase.thinkingText) {
+          const prevLen = (tObj.targetText || '').length;
+          const textGrew = phase.thinkingText.length > prevLen;
+          const updateFollow = Boolean(baseFollow || (isLatestTurn && textGrew));
           bodyStructureChanged = true;
           tObj.targetText = phase.thinkingText;
           if (isOpenThink) {
-            renderThinkingProse(tObj.containerEl, phase.thinkingText);
+            renderThinkingProse(tObj.containerEl, phase.thinkingText, { followBottom: updateFollow });
+          } else {
+            tObj.containerEl.__agyloomFollowBottom = updateFollow;
           }
+        } else if (
+          tObj?.containerEl &&
+          isOpenThink &&
+          baseFollow &&
+          tObj.containerEl.dataset.userScrolled !== '1' &&
+          tObj.containerEl.getAttribute('data-scrollable') === '1' &&
+          tObj.containerEl.parentElement?.getAttribute('data-at-bottom') !== '1'
+        ) {
+          scheduleProseScrollCheck(tObj.containerEl);
         }
       } else {
         setAttrIfChanged(phaseEl, 'data-running', anyChildRunning ? '1' : '0');
@@ -4223,7 +4286,7 @@
 
     cachedSnapshot = {
       injected: true,
-      version: '0.3.4',
+      version: '0.3.5',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4665,7 +4728,7 @@
   scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.3.4',
+    version: '0.3.5',
     sync: () => syncAll(false),
     flush: () => {
       if (rafId !== null) {

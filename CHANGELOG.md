@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-22
+
+### Fixed
+
+- Fixed streaming thinking prose inside `.agyloom-think-prose[data-scrollable="1"]` staying stuck at the top (or freezing mid-stream) instead of auto-scrolling as new text streams in:
+  - Eliminated the async `scroll` event race in `flushProseScrollChecks()` and the `scroll` listener: replaced the synchronously-reset `dataset.programmaticScroll` flag with timestamped target tracking (`__agyloomLastProgTop` / `__agyloomLastProgTs` / `__agyloomPrevTop`) plus a passive `wheel` listener, so async Blink `scroll` events during rapid text growth never falsely flip `dataset.userScrolled = '1'`, while real upward wheel scrolls, scrollbar drags, and keyboard scrolls still pause auto-scroll cleanly and resume when returning to the bottom.
+  - Replaced the global `isActivelyStreaming()` gate (which depends solely on `[data-testid="input-cancel-button"]` visibility and could drop auto-scroll during step transitions or lag) with per-prose `followBottom` intent driven by `phase.isStreaming`, active latest-turn state, and text growth on the latest turn — keeping historical finished turns untouched even while a new turn streams.
+  - Skipped `flushProseScrollChecks()` on collapsed zero-size containers, re-scheduled scroll-to-bottom when `balanceTreeUnits()` updates `--agyloom-think-max-h` on an active following prose block, and ensured re-expanding a collapsed live chain snaps back to the live edge.
+
 ## [0.3.4] - 2026-12-22
 
 ### Fixed
