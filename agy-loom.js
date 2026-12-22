@@ -933,6 +933,7 @@
       return cacheReturn({
         type: 'tool',
         id: fallbackId,
+        stepIndex: st?.metadata?.sourceTrajectoryStepInfo?.stepIndex ?? null,
         cat: 'question',
         verb: isRunning ? 'Waiting' : (qaCancelled ? 'Cancelled' : 'Confirmed'),
         target: qTarget,
@@ -3833,6 +3834,36 @@
     const activeSegmentEls = new Set([dock]);
     let seenKeptNative = false;
     let chainCount = 0;
+    const usedNativeQaCards = new Set();
+
+    const findNativeQaCard = (qaItem) => {
+      const pickCard = (root) => {
+        const entry = root?.matches?.('[data-testid="ask-question-entry-readonly"]')
+          ? root
+          : root?.querySelector?.('[data-testid="ask-question-entry-readonly"]');
+        if (!entry) return null;
+        const card = entry.closest('.rounded-xl') || entry;
+        if (!card || !stepList.contains(card) || usedNativeQaCards.has(card)) return null;
+        if (isInsideCollapsibleBody(card)) return null;
+        return card;
+      };
+      if (qaItem.stepIndex !== null && qaItem.stepIndex !== undefined) {
+        const byStep = stepList.querySelector(`[data-step-index="${escapeSelectorId(qaItem.stepIndex)}"]`);
+        const matched = pickCard(byStep);
+        if (matched) return matched;
+      }
+      const firstQ = String(qaItem.qaEntries?.[0]?.question || qaItem.title || '').replace(/\s+/g, '').slice(0, 18);
+      if (firstQ) {
+        const readonlyNodes = stepList.querySelectorAll('[data-testid="ask-question-entry-readonly"]');
+        for (const rn of readonlyNodes) {
+          const card = rn.closest('.rounded-xl') || rn;
+          if (!card || usedNativeQaCards.has(card) || isInsideCollapsibleBody(card)) continue;
+          const txt = (rn.textContent || '').replace(/\s+/g, '');
+          if (txt.includes(firstQ)) return card;
+        }
+      }
+      return null;
+    };
 
     for (let sIdx = 0; sIdx < segments.length; sIdx++) {
       const seg = segments[sIdx];
@@ -3893,8 +3924,6 @@
         const qaId = seg.id;
         const item = seg.item;
         const entries = Array.isArray(item.qaEntries) ? item.qaEntries : [];
-        const hasOptions = entries.some(e => Array.isArray(e.options) && e.options.length > 0);
-        const qaSig = `${item.verb}|${item.latency || ''}|${entries.length}|${entries.map(e => `${e.question}:${e.selectedTexts.join(',')}:${e.writeInResponse}:${e.skipped ? 1 : 0}`).join('||')}|${item.cardOutput || ''}`;
 
         let qaEl = respEl.querySelector(`:scope > .agyloom-qa-summary[data-agyloom-seg-id="${escapeSelectorId(qaId)}"]`);
         if (!qaEl) {
@@ -3903,127 +3932,100 @@
           qaEl.setAttribute('data-agyloom-owned', '1');
           qaEl.setAttribute('data-agyloom-seg-id', qaId);
         }
-        const isOpen = ts.expandedCards.has(qaId);
-        setAttrIfChanged(qaEl, 'data-qa-open', isOpen ? '1' : '0');
         setAttrIfChanged(qaEl, 'data-qa-cancelled', item.qaCancelled ? '1' : '0');
 
-        if (qaEl.dataset.agyloomQaSig !== qaSig) {
-          qaEl.dataset.agyloomQaSig = qaSig;
-          qaEl.textContent = '';
+        const nativeQaCard = findNativeQaCard(item);
+        const nativeQaTxt = nativeQaCard ? (nativeQaCard.textContent || '').trim() : '';
+        const hasNativeQa = Boolean(nativeQaCard && nativeQaTxt.length > 0);
+        const baseKey = `${item.qaCancelled ? 1 : 0}:${entries.length}:${entries.map(e => `${e.question}:${e.selectedIds.join(',')}:${e.writeInResponse}:${e.skipped ? 1 : 0}`).join('||')}:${item.cardOutput || ''}`;
 
-          const headBtn = document.createElement('button');
-          headBtn.type = 'button';
-          headBtn.className = 'agyloom-qa-head';
-          if (hasOptions) {
-            headBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-            headBtn.addEventListener('click', (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              const nextOpen = !ts.expandedCards.has(qaId);
-              if (nextOpen) ts.expandedCards.add(qaId);
-              else ts.expandedCards.delete(qaId);
-              qaEl.setAttribute('data-qa-open', nextOpen ? '1' : '0');
-              headBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
-            });
-          } else {
-            headBtn.disabled = true;
+        if (hasNativeQa) {
+          usedNativeQaCards.add(nativeQaCard);
+          const cloneSig = `native:${nativeQaTxt.length}:${nativeQaTxt.slice(0, 24)}:${nativeQaTxt.slice(-24)}`;
+          setAttrIfChanged(qaEl, 'data-qa-mode', 'native');
+          if (qaEl.dataset.agyloomQaSig !== cloneSig) {
+            qaEl.dataset.agyloomQaSig = cloneSig;
+            const clone = nativeQaCard.cloneNode(true);
+            clone.removeAttribute('data-testid');
+            clone.removeAttribute('data-step-index');
+            clone.removeAttribute('data-agyloom-native-hidden');
+            clone.removeAttribute('data-agyloom-q-card');
+            clone.removeAttribute('data-agyloom-q-open');
+            clone.querySelectorAll('[data-testid]').forEach(n => n.removeAttribute('data-testid'));
+            clone.querySelectorAll('[data-step-index]').forEach(n => n.removeAttribute('data-step-index'));
+            clone.querySelectorAll('[data-agyloom-native-hidden]').forEach(n => n.removeAttribute('data-agyloom-native-hidden'));
+            clone.setAttribute('data-agyloom-owned', '1');
+            clone.classList.add('agyloom-qa-native');
+            qaEl.replaceChildren(clone);
           }
+        } else {
+          const hasCachedNative = Boolean(qaEl.dataset.agyloomQaSig?.startsWith('native:') && qaEl.firstElementChild?.classList?.contains('agyloom-qa-native'));
+          const fallbackSig = `fallback:${baseKey}`;
+          if (!hasCachedNative) {
+            setAttrIfChanged(qaEl, 'data-qa-mode', 'fallback');
+            if (qaEl.dataset.agyloomQaSig !== fallbackSig) {
+              qaEl.dataset.agyloomQaSig = fallbackSig;
+              qaEl.textContent = '';
 
-          const badge = document.createElement('span');
-          badge.className = 'agyloom-qa-badge';
-          badge.textContent = item.qaCancelled ? 'Cancelled' : 'Confirmed';
+              const head = document.createElement('div');
+              head.className = 'agyloom-qa-head';
+              const qIcon = document.createElement('span');
+              qIcon.className = 'agyloom-qa-icon';
+              qIcon.setAttribute('aria-hidden', 'true');
+              qIcon.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2.5"/><path d="M6.4 6.2a1.75 1.75 0 0 1 3.35.65c0 1.05-1.75 1.3-1.75 2.4"/><circle cx="8" cy="11.35" r="0.6" fill="currentColor" stroke="none"/></svg>';
+              const countLabel = document.createElement('span');
+              countLabel.className = 'agyloom-qa-head-label';
+              const qCount = entries.length || 1;
+              countLabel.textContent = item.qaCancelled
+                ? (qCount > 1 ? `${qCount} questions · Cancelled` : 'Cancelled')
+                : (qCount === 1 ? '1 question' : `${qCount} questions`);
+              head.appendChild(qIcon);
+              head.appendChild(countLabel);
+              qaEl.appendChild(head);
 
-          const titleEl = document.createElement('span');
-          titleEl.className = 'agyloom-qa-title';
-          titleEl.textContent = entries.length > 1 ? `${entries.length} questions` : (entries[0]?.question || item.title || 'Interactive prompt');
+              const bodyEl = document.createElement('div');
+              bodyEl.className = 'agyloom-qa-body';
 
-          headBtn.appendChild(badge);
-          headBtn.appendChild(titleEl);
+              if (entries.length > 0) {
+                for (let ei = 0; ei < entries.length; ei++) {
+                  const entry = entries[ei];
+                  const row = document.createElement('div');
+                  row.className = 'agyloom-qa-entry';
 
-          if (item.latency) {
-            const lat = document.createElement('span');
-            lat.className = 'agyloom-qa-latency';
-            lat.textContent = item.latency;
-            headBtn.appendChild(lat);
-          }
-          if (hasOptions) {
-            headBtn.insertAdjacentHTML('beforeend', ICONS.toolChevron);
-          }
-          qaEl.appendChild(headBtn);
+                  if (entry.question) {
+                    const qLine = document.createElement('div');
+                    qLine.className = 'agyloom-qa-q';
+                    qLine.textContent = entry.question;
+                    row.appendChild(qLine);
+                  }
 
-          const bodyEl = document.createElement('div');
-          bodyEl.className = 'agyloom-qa-body';
-
-          if (entries.length > 0) {
-            for (let ei = 0; ei < entries.length; ei++) {
-              const entry = entries[ei];
-              const row = document.createElement('div');
-              row.className = 'agyloom-qa-entry';
-
-              if (entries.length > 1 && entry.question) {
-                const qLine = document.createElement('div');
-                qLine.className = 'agyloom-qa-q';
-                qLine.textContent = `${ei + 1}. ${entry.question}`;
-                row.appendChild(qLine);
-              }
-
-              const ansLine = document.createElement('div');
-              ansLine.className = 'agyloom-qa-answer';
-              const mark = document.createElement('span');
-              mark.className = 'agyloom-qa-check';
-              const ansTxt = document.createElement('span');
-              ansTxt.className = 'agyloom-qa-answer-text';
-              if (entry.selectedTexts.length > 0) {
-                mark.textContent = '✓';
-                ansTxt.textContent = entry.selectedTexts.join(' · ');
-              } else if (entry.writeInResponse) {
-                mark.textContent = '✓';
-                ansTxt.textContent = entry.writeInResponse;
-              } else if (entry.skipped) {
-                mark.textContent = '–';
-                ansTxt.textContent = 'Skipped';
-                ansLine.setAttribute('data-muted', '1');
-              } else {
-                mark.textContent = '–';
-                ansTxt.textContent = item.qaCancelled ? 'Cancelled' : 'Unanswered';
-                ansLine.setAttribute('data-muted', '1');
-              }
-              ansLine.appendChild(mark);
-              ansLine.appendChild(ansTxt);
-              row.appendChild(ansLine);
-
-              if (entry.options.length > 0) {
-                const optsList = document.createElement('div');
-                optsList.className = 'agyloom-qa-options';
-                for (const opt of entry.options) {
-                  const selected = entry.selectedIds.includes(opt.id);
-                  const optRow = document.createElement('div');
-                  optRow.className = 'agyloom-qa-option';
-                  optRow.setAttribute('data-selected', selected ? '1' : '0');
-                  const om = document.createElement('span');
-                  om.className = 'agyloom-qa-opt-mark';
-                  om.textContent = selected ? '✓' : '·';
-                  const ot = document.createElement('span');
-                  ot.textContent = opt.text;
-                  optRow.appendChild(om);
-                  optRow.appendChild(ot);
-                  optsList.appendChild(optRow);
+                  const ansLine = document.createElement('div');
+                  ansLine.className = 'agyloom-qa-answer';
+                  const parts = [];
+                  if (entry.selectedTexts?.length > 0) parts.push(...entry.selectedTexts);
+                  if (entry.writeInResponse) parts.push(`${entry.writeInResponse} (write-in)`);
+                  if (entry.skipped) {
+                    ansLine.textContent = 'Skipped';
+                    ansLine.setAttribute('data-muted', '1');
+                  } else if (parts.length > 0) {
+                    ansLine.textContent = parts.join(', ');
+                  } else {
+                    ansLine.textContent = item.qaCancelled ? 'Cancelled' : 'No answer';
+                    ansLine.setAttribute('data-muted', '1');
+                  }
+                  row.appendChild(ansLine);
+                  bodyEl.appendChild(row);
                 }
-                row.appendChild(optsList);
+              } else if (item.cardOutput) {
+                const ansLine = document.createElement('div');
+                ansLine.className = 'agyloom-qa-answer';
+                ansLine.textContent = item.cardOutput;
+                bodyEl.appendChild(ansLine);
               }
-              bodyEl.appendChild(row);
-            }
-          } else if (item.cardOutput) {
-            const ansLine = document.createElement('div');
-            ansLine.className = 'agyloom-qa-answer';
-            const ansTxt = document.createElement('span');
-            ansTxt.className = 'agyloom-qa-answer-text';
-            ansTxt.textContent = item.cardOutput;
-            ansLine.appendChild(ansTxt);
-            bodyEl.appendChild(ansLine);
-          }
 
-          qaEl.appendChild(bodyEl);
+              qaEl.appendChild(bodyEl);
+            }
+          }
         }
 
         activeSegmentEls.add(qaEl);
@@ -4286,7 +4288,7 @@
 
     cachedSnapshot = {
       injected: true,
-      version: '0.3.5',
+      version: '0.3.6',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4728,7 +4730,7 @@
   scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.3.5',
+    version: '0.3.6',
     sync: () => syncAll(false),
     flush: () => {
       if (rafId !== null) {

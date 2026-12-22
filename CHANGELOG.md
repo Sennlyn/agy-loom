@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-22
+
+### Changed
+
+- Replaced the custom `.agyloom-qa-summary` card (green `Confirmed` pill, truncated header, and duplicate answer inside a nested gray options drawer) with Antigravity's official answered `ask_question` card design:
+  - Clones the real native `.rounded-xl` card containing `[data-testid="ask-question-entry-readonly"]` directly from `stepList` in chronological timeline order (stripping `data-testid` / `data-step-index` / `data-agyloom-native-hidden` on the clone while keeping the original hidden inside `stepList` to prevent duplicates), inheriting exact official Tailwind styling in both Light and Dark themes.
+  - Updated the fallback renderer (used when the native card is virtualized or absent) to match the official layout 1:1 (`?`-in-box icon + `1 question` / `N questions` header, full wrapped question text, single clean answer underneath supporting combined selections + `(write-in)` / `Skipped` / `Cancelled` / `No answer`, hairline entry dividers, zero badges or duplicated options list).
+  - Removed obsolete pre-`v0.3.1` `.rounded-xl[data-agyloom-q-card="1"]` collapse rules from `agy-loom.css`.
+
 ## [0.3.5] - 2026-12-22
 
 ### Fixed
