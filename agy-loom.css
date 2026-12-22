@@ -155,15 +155,15 @@
   --agyloom-cat-other-bd: rgba(148, 163, 184, 0.26);
 }
 
-html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-agyloom-native-hidden="1"],
-html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-agyloom-native-hidden="1"][data-testid],
-html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="thinking-collapsible-trigger"],
-html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="thinking-collapsible-content"],
-html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="worked-for-collapsible"],
-html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="tool-group-collapsible"],
-html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="step-plan"],
-html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="step-plan-chip"],
-html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="system-message-row"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step-list="true"] [data-agyloom-native-hidden="1"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step-list="true"] [data-agyloom-native-hidden="1"][data-testid],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step-list="true"] [data-testid="thinking-collapsible-trigger"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step-list="true"] [data-testid="thinking-collapsible-content"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step-list="true"] [data-testid="worked-for-collapsible"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step-list="true"] [data-testid="tool-group-collapsible"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step-list="true"] [data-testid="step-plan"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step-list="true"] [data-testid="step-plan-chip"],
+html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] > [data-step-list="true"] [data-testid="system-message-row"],
 [data-agyloom-native-hidden="1"] {
   display: none !important;
 }

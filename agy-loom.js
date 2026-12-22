@@ -1961,6 +1961,7 @@
         clone.setAttribute('data-agyloom-pinned-plan', '1');
         const descendants = clone.querySelectorAll('*');
         for (let j = 0; j < descendants.length; j++) {
+          descendants[j].removeAttribute('data-agyloom-native-hidden');
           descendants[j].setAttribute('data-agyloom-owned', '1');
         }
         job.planBody.replaceChildren(clone);
@@ -4222,7 +4223,7 @@
 
     cachedSnapshot = {
       injected: true,
-      version: '0.3.3',
+      version: '0.3.4',
       title: document.title,
       enabled: loomEnabled,
       config: { ...loomConfig },
@@ -4664,7 +4665,7 @@
   scheduleSync(true);
 
   window[GLOBAL_KEY] = {
-    version: '0.3.3',
+    version: '0.3.4',
     sync: () => syncAll(false),
     flush: () => {
       if (rafId !== null) {

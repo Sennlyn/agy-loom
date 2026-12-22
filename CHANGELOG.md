@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-22
+
+### Fixed
+
+- Fixed the pinned top step-plan checklist disappearing when expanded (`data-plan-open="1"`): the `v0.3.1` CSS hide rule `html[data-agyloom-mode="enhanced"] [data-agyloom-replaced-turn="1"] [data-testid="step-plan"]` accidentally matched the cloned `[data-testid="step-plan"]` inside `.agyloom-pinned-plan-slot` and forced `display: none !important`. Scoped all native-hide CSS selectors strictly under `> [data-step-list="true"]` so AgyLoom-owned clones in `.agyloom-sticky-dock` are never hidden, and cleared any stale `data-agyloom-native-hidden` attributes on cloned plan descendants in `schedulePinnedPlanSync()`.
+
 ## [0.3.3] - 2026-12-22
 
 ### Changed
